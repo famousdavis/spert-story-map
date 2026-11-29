@@ -3,7 +3,7 @@
 // See LICENSE file in the project root for full license text.
 
 import { useState, useEffect, useId } from 'react';
-import { doc, getDoc, updateDoc, collection, query, where, getDocs, limit } from 'firebase/firestore';
+import { doc, getDoc, collection, query, where, getDocs, limit } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { callSendInvitationEmail } from '../../lib/callables';
 import { useAuth } from '../../lib/AuthProvider';
@@ -14,6 +14,7 @@ import { Section } from '../ui/Section';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import type { PendingInvite, SendInvitationEmailResult, StorageDriver } from '../../types';
 import { PROJECTS_COL, PROFILES_COL } from '../../lib/firestoreCollections';
+import { CollaboratorRefusal, ALREADY_A_MEMBER } from '../../lib/collaboratorRefusal';
 
 /**
  * Project sharing UI — only renders in cloud mode for the project owner.
@@ -106,8 +107,10 @@ export default function ProjectSharingPanel({ productId, withSectionWrapper = fa
   if (!members) return null; // ownerStatus === 'owner' but defensive null narrow
 
 
+  // ⚠️ `members` is the map read when the panel opened. Never write it back: every write below goes
+  // through the driver, which reads the product fresh and writes one member's key (v0.59.2).
   const handleAddMember = async () => {
-    if (!email.trim() || !db) return;
+    if (!email.trim() || !db || !driver) return;
     setError(null);
     setAdding(true);
 
@@ -132,21 +135,17 @@ export default function ProjectSharingPanel({ productId, withSectionWrapper = fa
       }
       const targetUid = targetDoc.id;
 
-      if (members[targetUid]) {
-        setError('This user is already a member.');
-        setAdding(false);
-        return;
-      }
-
-      // Add member as editor
-      const ref = doc(db, PROJECTS_COL, productId);
-      const updated = { ...members, [targetUid]: 'editor' };
-      await updateDoc(ref, { members: updated });
-      setMembers(updated);
+      // Add member as editor. Whether they are already a member is decided by the driver's fresh read.
+      setMembers(await driver.addCollaborator(productId, targetUid, 'editor'));
       setEmail('');
     } catch (e) {
       console.error('Failed to add member:', e instanceof Error ? e.message : 'Unknown error');
-      setError('Failed to add member. Please try again.');
+      if (e instanceof CollaboratorRefusal && e.message === ALREADY_A_MEMBER) {
+        if (e.members) setMembers(e.members);
+        setError(e.message);
+      } else {
+        setError('Failed to add member. Please try again.');
+      }
     } finally {
       setAdding(false);
     }
@@ -170,16 +169,20 @@ export default function ProjectSharingPanel({ productId, withSectionWrapper = fa
   };
 
   const handleRoleChange = async (uid: string, newRole: string) => {
-    if (uid === owner || !db) return;
+    if (uid === owner || !driver) return;
+    if (newRole !== 'editor' && newRole !== 'viewer') return;
     setError(null);
     try {
-      const ref = doc(db, PROJECTS_COL, productId);
-      const updated = { ...members, [uid]: newRole };
-      await updateDoc(ref, { members: updated });
-      setMembers(updated);
+      // The list then shows the members as the change found them, not as the panel opened with.
+      setMembers(await driver.changeCollaboratorRole(productId, uid, newRole));
     } catch (e) {
       console.error('Failed to change role:', e instanceof Error ? e.message : 'Unknown error');
-      setError('Failed to change role. Please try again.');
+      if (e instanceof CollaboratorRefusal) {
+        if (e.members) setMembers(e.members);
+        setError(e.message);
+      } else {
+        setError('Failed to change role. Please try again.');
+      }
     }
   };
 

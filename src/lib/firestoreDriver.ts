@@ -45,6 +45,9 @@ import { runObserver } from './validatorObserverRegistry';
 import { guardCloudProduct } from './cloudLoadGuard';
 import { dismissGuardedLoad, reportGuardedLoad } from './cloudLoadNotices';
 import { normalizeUpdatedAt } from './updated-at';
+import {
+  CollaboratorRefusal, ALREADY_A_MEMBER, NOT_A_MEMBER, ONLY_OWNER_CHANGES_ROLES, PRODUCT_NOT_FOUND,
+} from './collaboratorRefusal';
 
 /** Remove Firestore-only fields from product data. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Firestore document data is heterogeneous; strict typing would be false safety
@@ -61,6 +64,15 @@ export function stripFirestoreFields(data: any): any {
  * Firestore's arrayUnion dedupe (structural equality) would silently drop
  * everything but the first occurrence of each entry — yielding partial
  * truncation as the log grows.
+ *
+ * ⚠️ `uid` is left OUT, on purpose (v0.59.2, deletion residuals S2). An account deletion rewrites
+ * the person's id in each entry to `[deleted-user]` and keeps every other field, `seq` included.
+ * With `uid` in the signature, an entry held from before that rewrite (the undo and redo stacks, a
+ * save still waiting out its debounce) no longer matched the server's and was sent again, which put
+ * the deleted id back. Nothing is lost by leaving it out: every entry a save sends was just made by
+ * `appendChangeLogEntry`, so it carries a fresh random `seq` and cannot match an older one. An entry
+ * with no `seq` (a `create`, or one from before v0.33.0) is never in a delta: it arrives with a
+ * load, a create or a replace, each of which resets the baseline.
  */
 function entrySig(entry: ChangeLogEntry): string {
   return [
@@ -68,7 +80,6 @@ function entrySig(entry: ChangeLogEntry): string {
     entry.op,
     entry.entity ?? '',
     entry.id ?? '',
-    entry.uid ?? '',
     entry.source ?? '',
     entry.seq ?? '',
   ].join('|');
@@ -854,6 +865,63 @@ export function createFirestoreDriver(uid: string): StorageDriver {
       } catch (e) {
         handleWriteError(e);
         throw e; // re-throw so the UI catch surfaces the guard message
+      }
+    },
+
+    /**
+     * Change a member's role (v0.59.2, deletion residuals S1). A transaction that reads the product
+     * fresh and writes only `members.<targetUid>`, in `removeCollaborator`'s shape.
+     *
+     * ⚠️ NEVER write the whole `members` map from a copy read earlier: that brings back anyone
+     * removed since (by the owner elsewhere, or by an account deletion) and drops anyone added since.
+     * A field path alone is not enough either: written for someone removed meanwhile, it adds them
+     * back. So the membership check is in the transaction too.
+     *
+     * Returns the map as the transaction left it, for the panel to show. A refusal carries the map
+     * it read. The owner's own entry is never changed: that returns the fresh map and writes nothing.
+     */
+    async changeCollaboratorRole(productId: string, targetUid: string, role: 'editor' | 'viewer'): Promise<Record<string, string>> {
+      try {
+        const ref = doc(requireDb(), PROJECTS_COL, productId);
+        return await runTransaction(requireDb(), async (tx) => {
+          const snap = await tx.get(ref);
+          if (!snap.exists()) throw new CollaboratorRefusal(PRODUCT_NOT_FOUND);
+          const data = snap.data();
+          const fresh = { ...((data.members as Record<string, string> | undefined) ?? {}) };
+          if (data.owner !== uid) throw new CollaboratorRefusal(ONLY_OWNER_CHANGES_ROLES, fresh);
+          if (!Object.prototype.hasOwnProperty.call(fresh, targetUid)) throw new CollaboratorRefusal(NOT_A_MEMBER, fresh);
+          if (data.owner === targetUid || fresh[targetUid] === 'owner') return fresh;
+          tx.update(ref, { [`members.${targetUid}`]: role });
+          return { ...fresh, [targetUid]: role };
+        });
+      } catch (e) {
+        // A refusal is an answer, not a failed write: no save-error banner for it.
+        if (!(e instanceof CollaboratorRefusal)) handleWriteError(e);
+        throw e;
+      }
+    },
+
+    /**
+     * Add a member (v0.59.2). Used only by the legacy single-address form, which renders when
+     * `INVITATIONS_ENABLED` is false. Same shape as `changeCollaboratorRole`: read fresh, check
+     * there, write only `members.<targetUid>`, return the fresh map.
+     */
+    async addCollaborator(productId: string, targetUid: string, role: 'editor' | 'viewer'): Promise<Record<string, string>> {
+      try {
+        const ref = doc(requireDb(), PROJECTS_COL, productId);
+        return await runTransaction(requireDb(), async (tx) => {
+          const snap = await tx.get(ref);
+          if (!snap.exists()) throw new CollaboratorRefusal(PRODUCT_NOT_FOUND);
+          const data = snap.data();
+          const fresh = { ...((data.members as Record<string, string> | undefined) ?? {}) };
+          if (data.owner !== uid) throw new Error('Only the owner can add members.');
+          if (Object.prototype.hasOwnProperty.call(fresh, targetUid)) throw new CollaboratorRefusal(ALREADY_A_MEMBER, fresh);
+          tx.update(ref, { [`members.${targetUid}`]: role });
+          return { ...fresh, [targetUid]: role };
+        });
+      } catch (e) {
+        if (!(e instanceof CollaboratorRefusal)) handleWriteError(e);
+        throw e;
       }
     },
 

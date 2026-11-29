@@ -1,5 +1,17 @@
 # Changelog
 
+## Version 0.59.2 (2026-11-29)
+
+### Fixed
+
+- **Changing a member's role in Sharing no longer brings back someone removed since the panel opened, and no longer drops someone added since.** Before this version, the panel saved the whole member list it had read when it opened. Now it reads the list again, changes only that member's role, and then shows the list as it found it. If that person is no longer a member, it says “This person is no longer a member of this product.” and saves nothing. If you are no longer the owner, it says “Only the owner can change roles.”
+- **With Cloud storage, Undo and Redo no longer put back change log entries the cloud has since changed.** When an account is deleted, the cloud replaces its id in the change log of each product it worked on. Before this version, an Undo or Redo in a tab opened before that, or a save still on its way, sent those entries back as they were. A product's export from its Data section, made in that tab after such an Undo, still holds them as they were until the page is reloaded.
+
+### Internal
+
+- `firestoreDriver`: `changeCollaboratorRole` and `addCollaborator`, transactions in `removeCollaborator`'s shape that read the product fresh, check ownership and membership there, write only `members.<uid>` and return the fresh map. A refusal is a `CollaboratorRefusal` (`collaboratorRefusal.ts`) carrying the map it read, and raises no save-error banner. `ProjectSharingPanel` uses them for a role change and for the legacy add, shown only when invitations are switched off. `entrySig` leaves out `uid`.
+- Tests: `sharingStaleMembers.test.tsx` (the real panel and driver over a one-document stand-in) and `changeLogRewrittenUid.test.tsx` (the real `useProduct` and driver: undo, redo, a waiting save, an entry without `seq`, two entries told apart only by `seq`). Each fix falsified alone.
+
 ## Version 0.59.1 (2026-11-28)
 
 ### Changed
