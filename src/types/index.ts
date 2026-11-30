@@ -314,6 +314,10 @@ export interface StorageDriver {
   tearDownListeners(): void;
   listPendingInvites(productId: string): Promise<PendingInvite[]>;
   removeCollaborator(productId: string, uid: string): Promise<void>;
+  /** Read fresh, write only `members.<uid>`, return the fresh map (v0.59.2). Refuses with `CollaboratorRefusal`. */
+  changeCollaboratorRole(productId: string, uid: string, role: 'editor' | 'viewer'): Promise<Record<string, string>>;
+  /** The legacy add, same shape (v0.59.2). */
+  addCollaborator(productId: string, uid: string, role: 'editor' | 'viewer'): Promise<Record<string, string>>;
   revokeInvite(tokenId: string): Promise<void>;
   resendInvite(tokenId: string): Promise<void>;
 }
