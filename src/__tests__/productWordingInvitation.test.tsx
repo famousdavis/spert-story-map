@@ -10,7 +10,7 @@ import '@testing-library/jest-dom/vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 
 const state = vi.hoisted(() => ({
-  landing: { state: 'idle' as string, claimedNames: [] as string[] },
+  landing: { state: 'idle', claimedNames: [] } as { state: string; claimedNames: string[]; failureMessage?: string },
   user: null as { uid: string } | null,
   mode: 'local' as 'local' | 'cloud',
 }));
@@ -50,11 +50,22 @@ describe('the invitation banner', () => {
     expect(text()).toContain('Switch to Cloud Storage in Settings to view them.');
   });
 
-  it('signed in, no match: ask the person who invited you (D3, A58)', () => {
+  // v0.59.3 (WI-3): "We couldn't match this invitation… ask the person who invited you to resend" is gone. It showed
+  // while the claim was still running, and Resend re-sends the same pending invitation. A claim that finds nothing
+  // now says so, and still asks the person who invited you (D3, A58), for a new one.
+  it('signed in, claim in flight: verifying, never the old "couldn\'t match"', () => {
     state.landing = { state: 'pre_auth', claimedNames: [] };
     state.user = { uid: 'me' };
     render(<InvitationBanner />);
-    expect(text()).toContain(
-      "We couldn't match this invitation to your account. If this seems wrong, ask the person who invited you to resend the invitation.");
+    expect(text()).toContain('Verifying invitation…');
+    expect(text()).not.toContain("couldn't match");
+  });
+
+  it('signed in, no invitation found: ask the person who invited you (D3, A58)', () => {
+    state.landing = { state: 'failed', claimedNames: [], failureMessage:
+      'No pending invitation was found for s@ufl.edu. Check that this is the address the invitation was sent to, or ask the person who invited you to send a new one.' };
+    state.user = { uid: 'me' };
+    render(<InvitationBanner />);
+    expect(text()).toContain('or ask the person who invited you to send a new one.');
   });
 });

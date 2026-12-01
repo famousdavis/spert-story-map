@@ -74,6 +74,7 @@ export default tseslint.config(
   //
   //     src/components/sizing/SizingContent.tsx        src/hooks/useAiConnectivity.ts
   //     src/components/sizing/SizingRibModal.tsx       src/lib/AuthProvider.tsx
+  //       (AuthProvider.tsx re-measured 2026-12-01: 76% statements, 81% lines)
   //     src/components/storymap/ReleaseDivider.tsx     src/lib/migrateLegacyKeys.ts
   //     src/components/storymap/useMapKeyboard.ts      src/pages/InsightsView.tsx
   //     src/pages/StoryMapView.tsx

@@ -49,6 +49,8 @@ vi.mock('firebase/firestore', () => ({
 vi.mock('../lib/firebase', () => ({
   auth: { __fake: 'auth' },
   db: { __fake: 'db' },
+  // v0.59.3 (WI-3): the claim module reads it. Non-null, so these tests still reach the refusing callable as before.
+  functionsInstance: { __fake: 'functions' },
   isFirebaseAvailable: true,
 }));
 
