@@ -397,6 +397,19 @@ export interface SpertModelsChangedDetail {
   claimed: { appId: string; modelId: string; modelName: string }[];
 }
 
+/**
+ * The claim's other answer (v0.59.3, WI-3): dispatched on `window` under
+ * `INVITE_CLAIM_SETTLED_EVENT` when the claim callable answers with no rows
+ * (`none`, with the signed-in address, or null when the token carries none) or
+ * is refused (`error`, with the Firebase error code). Rows still go out as
+ * `spert:models-changed` with `SpertModelsChangedDetail`, unchanged.
+ */
+export const INVITE_CLAIM_SETTLED_EVENT = 'spert:invite-claim-settled';
+
+export type InviteClaimSettledDetail =
+  | { outcome: 'none'; email: string | null }
+  | { outcome: 'error'; code: string };
+
 // Callable I/O types
 export interface SendInvitationEmailInput {
   appId: 'spertstorymap';  // string literal — NOT TOS_APP_ID (Lesson 15)

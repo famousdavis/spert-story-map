@@ -15,10 +15,19 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import type { ReactElement } from 'react';
 
-const inv = vi.hoisted(() => ({ state: 'idle' as 'idle' | 'pre_auth' | 'claimed', user: null as null | { uid: string }, firebase: true }));
+const inv = vi.hoisted(() => ({
+  state: 'idle' as 'idle' | 'pre_auth' | 'claiming' | 'claimed' | 'claimed_elsewhere' | 'failed',
+  user: null as null | { uid: string },
+  firebase: true,
+}));
 const teardown = vi.hoisted(() => ({ pending: null as string | null }));
 const store = vi.hoisted(() => ({ value: { mode: 'local', driver: { loadPreferences: () => Promise.resolve({}) } } }));
-vi.mock('../hooks/useInvitationLanding', () => ({ useInvitationLanding: () => ({ state: inv.state, claimedNames: ['Alpha'], dismiss: () => {} }) }));
+vi.mock('../hooks/useInvitationLanding', () => ({
+  useInvitationLanding: () => ({
+    state: inv.state, claimedNames: ['Alpha'], claimedElsewhereApps: ['SPERT Forecaster'],
+    failureMessage: inv.state === 'failed' ? 'No pending invitation was found for s@ufl.edu.' : null, dismiss: () => {},
+  }),
+}));
 vi.mock('../hooks/useSignInWithTosGate', () => ({ useSignInWithTosGate: () => ({ signIn: () => {}, authError: null, showTosConsent: false, onTosAccepted: () => {}, onTosCancel: () => {} }) }));
 vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: inv.user, firebaseAvailable: inv.firebase }) }));
 vi.mock('../lib/StorageProvider', () => ({ useStorage: () => store.value }));
@@ -103,11 +112,33 @@ describe('the notices (contract §3, §6; D12)', () => {
     expect(n.dismiss).toEqual(['Dismiss']);
   });
 
-  it('the invitation unmatched, and with no Firebase: caution', async () => {
+  // v0.59.3 (WI-3): "the invitation unmatched" (pre_auth signed in, caution, "couldn't match") is gone; that state is
+  // now the claim in flight, info. A claim that settles without access is `failed`, caution.
+  it('the invitation verifying, signed in or claiming: info', async () => {
     inv.state = 'pre_auth';
     inv.user = { uid: 'u1' };
-    expect((await notice(<InvitationBanner />, /couldn't match this invitation/)).cls).toEqual(['sf-notice', 'sf-notice--caution']);
+    const n = await notice(<InvitationBanner />, /Verifying invitation/);
+    expect(n.cls).toEqual(['sf-notice', 'sf-notice--info']);
+    expect(n.dismiss).toEqual(['Dismiss']);
     cleanup();
+    inv.state = 'claiming';
+    expect((await notice(<InvitationBanner />, /Verifying invitation/)).cls).toEqual(['sf-notice', 'sf-notice--info']);
+  });
+
+  it('the invitation accepted in another app: success', async () => {
+    inv.state = 'claimed_elsewhere';
+    inv.user = { uid: 'u1' };
+    const n = await notice(<InvitationBanner />, /accepted in SPERT Forecaster/);
+    expect(n.cls).toEqual(['sf-notice', 'sf-notice--success']);
+    expect(n.dismiss).toEqual(['Dismiss']);
+  });
+
+  it('the invitation failed, and with no Firebase: caution', async () => {
+    inv.state = 'failed';
+    inv.user = { uid: 'u1' };
+    expect((await notice(<InvitationBanner />, /No pending invitation was found/)).cls).toEqual(['sf-notice', 'sf-notice--caution']);
+    cleanup();
+    inv.state = 'pre_auth';
     inv.firebase = false;
     expect((await notice(<InvitationBanner />, /Cloud sign-in is unavailable/)).cls).toEqual(['sf-notice', 'sf-notice--caution']);
   });

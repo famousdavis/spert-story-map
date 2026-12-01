@@ -12,7 +12,7 @@ import {
 } from 'firebase/auth';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db, isFirebaseAvailable } from './firebase';
-import { callClaimPendingInvitations } from './callables';
+import { claimPendingInvitationsAndNotify } from './claimPendingInvitations';
 import { signOutCleanup } from './signOutCleanup';
 import { endAiSessionForSignOut } from './aiSessionTeardown';
 import { clearTermsSignOutNotice, setTermsSignOutNotice } from './termsSignOutNotice';
@@ -25,47 +25,7 @@ import {
 } from './tosHelpers';
 import { denormalizeLastFirst } from './auth-name';
 import { sanitizeForFirestore } from './firestoreUtils';
-import { INVITATIONS_ENABLED } from './featureFlags';
 import { PROFILES_COL } from './firestoreCollections';
-import type { SpertModelsChangedDetail } from '../types';
-
-/**
- * Fire-and-forget: call claimPendingInvitations and dispatch spert:models-changed
- * if invitations were claimed.
- *
- * Matches AHP's AuthContext.tsx:claimPendingInvitationsAndNotify pattern
- * (named by symbol, not line — that file is in another repository, so nothing
- * here can verify a line number and it does not stay correct; the previous
- * citation, :147-167, had drifted off the function onto AuthProvider):
- *  - Module-level (stable reference, no per-render closure)
- *  - Takes firebaseUser as a parameter
- *  - emailVerified guard INSIDE this function (Lesson 26):
- *      → prevents failed-precondition for MS personal-account users
- *      → ToS check in the caller is UNAFFECTED (runs for all users)
- */
-function claimPendingInvitationsAndNotify(firebaseUser: User): void {
-  if (!INVITATIONS_ENABLED) return;
-  if (!firebaseUser.emailVerified) return;
-  // The async wrapper in lib/callables wraps requireFunctions()'s synchronous
-  // throw in a rejected promise, so the .catch below handles both
-  // "Functions not initialized" and CF-side rejections uniformly.
-  void callClaimPendingInvitations()
-    .then((data) => {
-      const claimed = data?.claimed ?? [];
-      if (claimed.length > 0 && typeof window !== 'undefined') {
-        window.dispatchEvent(
-          new CustomEvent<SpertModelsChangedDetail>('spert:models-changed', {
-            detail: { claimed },
-          }),
-        );
-      }
-    })
-    .catch((err) => {
-      const code = (err as { code?: string }).code ?? 'unknown';
-      // emailVerified guard prevents failed-precondition in normal flows.
-      console.error('claimPendingInvitations failed:', code);
-    });
-}
 
 interface AuthContextValue {
   user: User | null;
@@ -126,7 +86,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // ── ToS check ───────────────────────────────────────────────────────
         // UNCHANGED from v0.26.4 — do NOT add any emailVerified wrapper here.
         // ToS validation runs for ALL authenticated users regardless of verification.
-        // The emailVerified guard lives inside claimPendingInvitationsAndNotify.
         if (isTosAcceptedLocally()) {
           try {
             const providerData = firebaseUser.providerData?.[0];
@@ -162,7 +121,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         // ── Claim pending invitations ───────────────────────────────────────
         // Runs AFTER ToS check succeeds. Stale-ToS/error paths return above.
-        // Covers both fresh sign-in and cached-session page load.
+        // Covers both fresh sign-in and cached-session page load. It runs
+        // before setUser below, so it never throws synchronously
+        // (lib/claimPendingInvitations.ts).
         claimPendingInvitationsAndNotify(firebaseUser);
       }
 

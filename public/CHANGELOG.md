@@ -1,5 +1,24 @@
 # Changelog
 
+## Version 0.59.3 (2026-12-01)
+
+### Fixed
+
+- **Microsoft sign-ins can accept invitations.** Before this version, someone who opened an invitation link and signed in with a Microsoft work or school account was never asked about the invitation, because Microsoft accounts are reported as unverified. The banner then said "We couldn't match this invitation to your account" and advised asking for the invitation to be resent, which sends the same invitation again and does not help. The invitation is now accepted as it is for a Google sign-in.
+- **The invitation banner says what happened.** After you sign in from an invitation link, it reads "Verifying invitation…", then one of:
+  - "You now have access to: …", as before, now naming only what was shared in SPERT Story Map. A shared item with no name shows as "Untitled".
+  - "Your invitation was accepted in ‹another SPERT app›, not in SPERT Story Map. Open ‹that app› to see it.", when the invitation was for another app.
+  - "No pending invitation was found for ‹your address›…", with a reminder to check the address and, if needed, to ask the person who invited you to send a new one.
+  - A sentence saying why the invitation could not be accepted, or, if no answer came within 30 seconds, "We couldn't confirm your invitation…".
+
+  Signing in without an invitation link shows no banner, as before.
+
+### Internal
+
+- `src/lib/claimPendingInvitations.ts`, new: the claim, moved out of `AuthProvider` with its `emailVerified` guard deleted and a guard for an uninitialised Functions instance added. Rows still dispatch `spert:models-changed`, unchanged; no rows or a refusal dispatch `spert:invite-claim-settled` (`InviteClaimSettledDetail` in `types`). Only `functions/failed-precondition` is logged at debug. It never throws synchronously: it runs before `setUser`.
+- `src/lib/claimWording.ts`, new: every sentence and the app-name map, kept out of `invitationErrors.ts`. `useInvitationLanding` has six states (`claiming`, `claimed_elsewhere` and `failed` are new), filters rows on `'spertstorymap'`, keeps its invite-key gate, starts the 30-second timer at `claiming`, and on sign-out during `claiming` returns to idle. `InvitationBanner` is one frame notice whose variant follows the state.
+- Tests: `claimPendingInvitations.test.ts`, `claimWording.test.ts`, `useInvitationLanding.test.tsx` (the hook, and the real claim module driving it) and `invitationBannerStates.test.tsx`, new. `productWordingInvitation.test.tsx` and `notices.frame.test.tsx` replace their "couldn't match" tests; `tosEditionOct26.test.tsx`'s Firebase mock gains `functionsInstance`.
+
 ## Version 0.59.2 (2026-11-29)
 
 ### Fixed
