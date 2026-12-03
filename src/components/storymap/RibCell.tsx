@@ -15,6 +15,7 @@ import {
 } from '../../lib/ribCardColors';
 import { isInteractiveChild } from '../../lib/domHelpers';
 import { RIB_NAME_TOOLTIP_DELAY } from '../../lib/constants';
+import { DONE_CARD_SURFACE, DONE_CARD_TEXT } from '../../lib/doneCard';
 import type { MapCell } from './useMapLayout';
 import { isRibUnsized } from '../../lib/calculations';
 import type { SizeMapping } from '../../types';
@@ -99,7 +100,9 @@ export default function RibCell({ cell, sizeMapping, onClick, onRename, onDelete
         : 'border-blue-400 bg-blue-50 dark:bg-blue-900/20 ring-2 ring-blue-200 dark:ring-blue-500/50 dark:border-blue-500'
       : allocWarning
         ? 'border-amber-300 bg-amber-50 hover:border-amber-400 dark:border-amber-700 dark:bg-amber-900/20 dark:hover:border-amber-600'
-        : cardColorKey
+        : cell.done
+          ? `${DONE_CARD_SURFACE} hover:border-blue-400 dark:hover:border-blue-500`
+          : cardColorKey
           ? `border-gray-200 ${RIB_CARD_COLOR_BG[cardColorKey]} hover:border-blue-400 dark:border-gray-700 dark:hover:border-blue-500`
           : 'border-gray-200 bg-white hover:border-blue-400 dark:border-gray-700 dark:bg-gray-900 dark:hover:border-blue-500';
 
@@ -149,7 +152,7 @@ export default function RibCell({ cell, sizeMapping, onClick, onRename, onDelete
           />
         ) : (
           <span
-            className="text-xs text-gray-800 dark:text-gray-200 leading-tight line-clamp-2 font-medium"
+            className={`text-xs ${cell.done ? DONE_CARD_TEXT : 'text-gray-800 dark:text-gray-200'} leading-tight line-clamp-2 font-medium`}
             onDoubleClick={startEditing}
           >
             {cell.name}
@@ -162,6 +165,12 @@ export default function RibCell({ cell, sizeMapping, onClick, onRename, onDelete
             flex-shrink-0. See "Design decisions ratified in v2" for the worst-case width math
             and why the kebab itself stays safe under realistic data. */}
         <div className="flex items-center gap-1.5 text-[10px]">
+          {cell.done && (
+            <span className={`${DONE_CARD_TEXT} font-semibold flex-shrink-0 leading-none`} title="Done: complete for this release">
+              <span aria-hidden="true">✓</span>
+              <span className="sr-only">Done</span>
+            </span>
+          )}
           {shownSize && (
             <span className={`text-[10px] font-medium px-1 py-0.5 rounded flex-shrink-0 leading-none ${sizeColor}`}>
               {shownSize}

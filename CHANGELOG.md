@@ -1,5 +1,26 @@
 # Changelog
 
+## Version 0.60.0 (2026-12-03)
+
+### Added
+
+- **Finished cards are gray on the Map and Sizing tabs**, with a check (✓), so done and not-done work can be told apart at a glance. A card counts as finished as of the latest sprint.
+  - **Map:** each card stands for one release, so a card turns gray when that release's share of the rib item is complete, which is when its bar on the Progress tab is full. A rib item split between two releases can be gray in one and not in the other.
+  - **Sizing:** there is one card per rib item, so it turns gray when the rib item as a whole is 100% complete.
+  - A card colour you chose gives way to the gray while the card is finished. The colour is kept, and comes back if progress drops below 100%. On the Map, a selected card and the amber "allocation is not 100%" warning still show as before.
+  - In dark mode a finished card is darker than an open one, so finished work recedes there too.
+  - Backbones and themes are unchanged.
+
+### Changed
+
+- **On the Sizing tab, a card with progress that is not finished is now white**, as an unstarted card is. It was pale gray, which would have looked like a finished card. It still cannot be dragged and still shows its percentage.
+
+### Internal
+
+- `allocationDone(rib, allocation, sprintId, sprints)` in `progressRule.ts`: an allocation's `share` has reached its percentage; a 0% or absent percentage is never done. `computeLayout` sets a required `done` on every Map entry from it, as of `latestSprintId` (read once per layout; `false` in the unassigned lane).
+- `src/lib/doneCard.ts`, new: `DONE_CARD_SURFACE` and `DONE_CARD_TEXT`, used by `RibCell` and `SizingRibCell`. Sizing reads its cell's `percentComplete >= 100`. Precedence on the Map: dragging, selected, allocation warning, done, card colour; on Sizing: dragging, done, card colour, locked.
+- Tests: `doneCards.test.tsx` (the real Map and Sizing pages: per card, per rib, latest sprint, colour precedence, unassigned, a change from outside the page) and two `progressRule.test.ts` cases. Ten known-bad versions run, ten failed.
+
 ## Version 0.59.3 (2026-12-01)
 
 ### Fixed

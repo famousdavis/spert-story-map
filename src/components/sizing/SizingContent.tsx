@@ -7,6 +7,7 @@ import { SIZE_COLORS } from '../ui/SizePicker';
 import { useTooltip } from '../ui/Tooltip';
 import KebabMenu from '../ui/KebabMenu';
 import RibCardColorPicker from '../storymap/RibCardColorPicker';
+import { DONE_CARD_SURFACE, DONE_CARD_TEXT } from '../../lib/doneCard';
 import {
   RIB_CARD_COLOR_BG,
   isRibCardColorKey,
@@ -243,6 +244,8 @@ function SizingRibCell({ cell, onDragStart, onRibClick, isDragging, onEdit, onSp
   // holds included; `size` keeps the stored label (the layout pins it).
   const sizeColor = cell.sizeLabel ? (SIZE_COLORS[cell.sizeLabel] || 'bg-gray-100 text-gray-800') : '';
   const locked = cell.locked;
+  // The whole rib, as Sizing has one card per rib. A done rib is always locked.
+  const done = cell.percentComplete >= 100;
   const cardColorKey: RibCardColorKey | undefined = isRibCardColorKey(cell.cardColor) ? cell.cardColor : undefined;
   const { triggerRef, onMouseEnter, onMouseLeave, tooltipEl } = useTooltip<HTMLDivElement>(cell.name, RIB_NAME_TOOLTIP_DELAY);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -276,11 +279,14 @@ function SizingRibCell({ cell, onDragStart, onRibClick, isDragging, onEdit, onSp
       className={`absolute rounded border text-left select-none transition-colors ${
         isDragging
           ? 'border-blue-400 bg-blue-50 opacity-50 shadow-lg ring-2 ring-blue-300 dark:bg-blue-900/30 dark:ring-blue-500/50'
-          : cardColorKey
-            ? `border-gray-200 ${RIB_CARD_COLOR_BG[cardColorKey]} hover:border-blue-400 dark:border-gray-700 dark:hover:border-blue-500`
-            : locked
-              ? 'border-gray-100 bg-gray-50/80 dark:border-gray-800 dark:bg-gray-800/50'
-              : 'border-gray-200 bg-white hover:border-blue-400 dark:border-gray-700 dark:bg-gray-900 dark:hover:border-blue-500'
+          : done
+            ? DONE_CARD_SURFACE
+            : cardColorKey
+              ? `border-gray-200 ${RIB_CARD_COLOR_BG[cardColorKey]} hover:border-blue-400 dark:border-gray-700 dark:hover:border-blue-500`
+              : locked
+                // White, as an unlocked card: only a finished card is gray.
+                ? 'border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900'
+                : 'border-gray-200 bg-white hover:border-blue-400 dark:border-gray-700 dark:bg-gray-900 dark:hover:border-blue-500'
       } ${locked ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'} px-2 py-1.5 overflow-hidden`}
       onPointerDown={locked ? undefined : (e) => {
         if (isInteractiveChild(e.target as HTMLElement)) return;
@@ -305,11 +311,11 @@ function SizingRibCell({ cell, onDragStart, onRibClick, isDragging, onEdit, onSp
     >
       <div className="flex items-start justify-between gap-1">
         {locked && (
-          <span className="text-sm leading-none text-gray-300 dark:text-gray-600 flex-shrink-0 mt-0.5 px-0.5 select-none" title={`${cell.percentComplete}% complete. ${sizeLockNote(cell.lockedSprintName)}`}>
+          <span className={`text-sm leading-none ${done ? `${DONE_CARD_TEXT} font-semibold` : 'text-gray-300 dark:text-gray-600'} flex-shrink-0 mt-0.5 px-0.5 select-none`} title={`${cell.percentComplete}% complete. ${sizeLockNote(cell.lockedSprintName)}`}>
             {cell.percentComplete >= 100 ? '✓' : `${cell.percentComplete}%`}
           </span>
         )}
-        <span className={`text-xs leading-tight line-clamp-2 flex-1 font-medium ${locked ? 'text-gray-400 dark:text-gray-500' : 'text-gray-800 dark:text-gray-200'}`}>
+        <span className={`text-xs leading-tight line-clamp-2 flex-1 font-medium ${done ? DONE_CARD_TEXT : locked ? 'text-gray-400 dark:text-gray-500' : 'text-gray-800 dark:text-gray-200'}`}>
           {cell.name}
         </span>
         {cell.sizeLabel && (
