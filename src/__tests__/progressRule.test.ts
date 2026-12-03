@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-  allocationTo, bringHereTarget, completion, currentAllocations, effectiveEntry, effectiveValue, hasCountingProgress, historyByRelease,
+  allocationDone, allocationTo, bringHereTarget, completion, currentAllocations, effectiveEntry, effectiveValue, hasCountingProgress, historyByRelease,
   latestSprintId, lockingSprintId, orderedSprints, previousSprint, progressAsOf, resolveSprintId, rowRecords, share, sharesTotal, strandedSeries,
 } from '../lib/progressRule';
 import type { ProgressEntry, ReleaseAllocation, Sprint } from '../types';
@@ -181,6 +181,22 @@ describe('share and completion', () => {
     };
     expect(sharesTotal(rib, 's1', SPRINTS)).toBe(120);
     expect(completion(rib, 's1', SPRINTS)).toBe(100);
+  });
+
+  it('calls an allocation done once its progress reaches the allocation, and not before', () => {
+    const rib = { progressHistory: [entry('s1', 'r1', 49), entry('s2', 'r1', 50), entry('s3', 'r1', 100)] };
+    expect(allocationDone(rib, on('r1', 50), 's1', SPRINTS)).toBe(false);
+    expect(allocationDone(rib, on('r1', 50), 's2', SPRINTS)).toBe(true);
+    expect(allocationDone(rib, on('r1'), 's2', SPRINTS)).toBe(false);
+    expect(allocationDone(rib, on('r1'), 's3', SPRINTS)).toBe(true);
+  });
+
+  it('never calls a 0%, absent-percentage or progress-free allocation done', () => {
+    const rib = { progressHistory: [entry('s1', 'r1', 100)] };
+    expect(allocationDone(rib, on('r1', 0), 's1', SPRINTS)).toBe(false);
+    expect(allocationDone(rib, { releaseId: 'r1' } as ReleaseAllocation, 's1', SPRINTS)).toBe(false);
+    expect(allocationDone(rib, on('r2'), 's1', SPRINTS)).toBe(false);
+    expect(allocationDone(rib, on('r1'), null, SPRINTS)).toBe(false);
   });
 
   it('is 0 with no allocations', () => {

@@ -5,7 +5,7 @@
 import { useMemo } from 'react';
 import type { Product, RibItem, ReleaseAllocation } from '../../types';
 import { getRibItemPoints, getAllocationTotal } from '../../lib/calculations';
-import { currentAllocations } from '../../lib/progressRule';
+import { allocationDone, currentAllocations, latestSprintId } from '../../lib/progressRule';
 
 // Layout constants (pixels in logical/unzoomed space)
 const COL_WIDTH = 200;
@@ -94,6 +94,13 @@ export interface MapRibEntry extends MapRibData {
   releaseId: string | null;
   allocation: ReleaseAllocation | null;
   isPartial?: boolean;
+  /**
+   * This card's share is finished as of the latest sprint (`allocationDone`): the
+   * card is drawn gray with a check. Per card, not per rib, so a split rib's
+   * finished release reads done while its other release does not. Never true in
+   * the unassigned lane, which holds no allocation.
+   */
+  done: boolean;
 }
 
 /** A rib entry placed at an absolute position. */
@@ -244,6 +251,8 @@ export function computeLayout(product: Product, collapsedReleaseIds: string[] = 
   // Tallied while bucketing, so steps 4–6 visit only the (lane, column) pairs
   // that HOLD ribs. They used to visit every release × every column.
   const laneTallies = new Map<string, LaneTally>();
+  // Read once: the Map has no sprint picker, so a card is done as of the latest sprint.
+  const latest = latestSprintId(product.sprints);
   let maxUnassigned = 0;
   let maxUnknown = 0;
 
@@ -264,7 +273,7 @@ export function computeLayout(product: Product, collapsedReleaseIds: string[] = 
         };
 
         if (rib.releaseAllocations.length === 0) {
-          const height = addToColumn(unassignedByCol, col.colIdx, { ...ribData, releaseId: null, allocation: null });
+          const height = addToColumn(unassignedByCol, col.colIdx, { ...ribData, releaseId: null, allocation: null, done: false });
           if (height > maxUnassigned) maxUnassigned = height;
         } else {
           for (const alloc of currentAllocations(rib)) {
@@ -273,6 +282,7 @@ export function computeLayout(product: Product, collapsedReleaseIds: string[] = 
               releaseId: alloc.releaseId,
               allocation: alloc,
               isPartial: alloc.percentage < 100,
+              done: allocationDone(rib, alloc, latest, product.sprints),
             };
             if (!releaseIds.has(alloc.releaseId)) {
               const height = addToColumn(unknownByCol, col.colIdx, entry);

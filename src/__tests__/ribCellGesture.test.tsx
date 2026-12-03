@@ -26,6 +26,7 @@ const baseCell: Cell = {
   points: 3,
   category: 'core',
   isPartial: false,
+  done: false,
   allocation: { releaseId: 'rel-1', percentage: 100, memo: '' },
   allocTotal: 100,
   // MapCell extends the rib itself, so these come with it.

@@ -225,6 +225,15 @@ export function share(rib: ProgressSource, allocation: ReleaseAllocation, sprint
   return Math.min(progressAsOf(rib, allocation.releaseId, sprintId, sprints), allocation.percentage);
 }
 
+/**
+ * True when one allocation's share is finished at the sprint: its progress has reached
+ * the allocation, which is where the Progress tab's bar for that release is full. An
+ * allocation of 0% (or none recorded) is never finished: nothing is planned there.
+ */
+export function allocationDone(rib: ProgressSource, allocation: ReleaseAllocation, sprintId: string | null, sprints: Sprint[] | undefined): boolean {
+  return allocation.percentage > 0 && share(rib, allocation, sprintId, sprints) >= allocation.percentage;
+}
+
 /** Σ `share` over current allocations, before the cap. Over 100 only on an over-allocated rib. */
 export function sharesTotal(rib: RuleRib, sprintId: string | null, sprints: Sprint[] | undefined): number {
   let total = 0;
