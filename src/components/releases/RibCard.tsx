@@ -4,7 +4,7 @@
 
 import React from 'react';
 import { getRibItemPoints, getAllocationTotal, isRibUnsized } from '../../lib/calculations';
-import { SIZE_COLORS } from '../ui/SizePicker';
+import { SIZE_COLORS } from '../../lib/sizeColors';
 import type { RibItem, Product, ReleaseAllocation } from '../../types';
 
 interface RibCardRib extends RibItem {

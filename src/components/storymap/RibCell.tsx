@@ -3,7 +3,7 @@
 // See LICENSE file in the project root for full license text.
 
 import React, { useState } from 'react';
-import { SIZE_COLORS } from '../ui/SizePicker';
+import { SIZE_COLORS } from '../../lib/sizeColors';
 import { useTooltip } from '../ui/Tooltip';
 import useInlineEdit from './useInlineEdit';
 import RibCardColorPicker from './RibCardColorPicker';

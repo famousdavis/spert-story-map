@@ -1,5 +1,29 @@
 # Changelog
 
+## Version 0.60.1 (2026-12-03)
+
+**Nothing changes for anyone using the app.** This release updates dependencies, almost all of them tools used to build and test it rather than code that runs in your browser.
+
+### Security
+
+- **React Router 7.18.0 → 7.18.4.** Of the seven React Router advisories listed against 7.18.0, one applies to how this app uses it: GHSA-x8j4-g9rr-8j87, where a specially crafted address can make route matching slow enough to freeze the tab. 7.18.4 fixes it, and four others. The two still listed against 7.18.4 (GHSA-qhgm-jj2j-75wj and GHSA-2rq8-3rm6-2w8f) affect only React Router's server-rendering "Framework" mode, which this app does not use.
+- **Several build and test tools now have fixed versions** of packages with published advisories: `brace-expansion`, `browserslist`, `baseline-browser-mapping`, `source-map-js`, `esbuild`, and Vite itself. `fast-uri` and `undici` took the newest versions old enough to adopt, which fix 6 of 10 and 10 of 18 of their advisories; the rest wait for later releases. Across the whole project, distinct advisories fall from 68 to 34 and none are added. For the code that ships, they fall from 19 to 11. The 11 left are in code this app never loads in the browser: Firebase's Realtime Database and Node-only network code, a part of ExcelJS the app does not call, and React Router's server-rendering mode.
+
+### Vite 7.3.7, adopted two days early
+
+The project adopts a dependency release only after it has been public for 60 days. Vite 7.3.7 was published at 2026-10-06T05:11:19Z, so it is about 59 days old here and clears that window at 2026-12-05T05:11Z. It is a build and development tool and never reaches the browser, so the shipped-code exception for urgent security fixes does not apply. It was adopted early because William approved it for this batch: "Yes, include vite" (2026-12-03), as the suite's GanttApp did in its v0.38.2. Every other version in this release had cleared the window.
+
+### Changed
+
+- **Updated, all past the 60-day window:** `react-router-dom` 7.18.4, `@testing-library/dom` 10.4.2, `@testing-library/react` 16.3.3, `@testing-library/jest-dom` 6.10.0, `@types/react` and `@types/react-dom` 19.3.0, `@types/node` 24.19.1, `tailwindcss` and `@tailwindcss/vite` 4.3.3, `@vitejs/plugin-react` 5.2.0, `eslint-plugin-react-refresh` 0.5.7, `eslint-plugin-sonarjs` 4.2.2, `globals` 17.13.0, `jsdom` 29.1.1. Plus `vite` 7.3.7, above.
+- Indirect packages moved within their declared ranges: `esbuild` 0.28.2, `brace-expansion` (1.1.21, 2.1.7, 5.0.12), `browserslist` 4.29.3, `baseline-browser-mapping` 2.11.27, `source-map-js` 1.2.2, `fast-uri` 3.1.8, `undici` 7.30.0, and the packages they bring.
+
+### Internal
+
+- The size chip colours (`SIZE_COLORS`) moved from `SizePicker.tsx` to `src/lib/sizeColors.ts`. `eslint-plugin-react-refresh` 0.5.7 reports a component file that also exports an object constant, which breaks fast refresh during development; 0.5.2 missed the `export { … }` form. No colour changed.
+- Each install ran on its own with its expected lockfile changes written down first, and nothing else moved. Every moved version except Vite 7.3.7 was published on or before 2026-10-03. The `sonarjs` cognitive-complexity count is unchanged at 21.
+- Recharts stays at 3.8.0: its update moves a major version of `immer` underneath it and gets its own release with a check of every chart.
+
 ## Version 0.60.0 (2026-12-03)
 
 ### Added
