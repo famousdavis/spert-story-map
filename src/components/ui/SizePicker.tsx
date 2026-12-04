@@ -6,16 +6,7 @@ import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import type { Size, SizeMapping } from '../../types';
 import { clearMissingLabel, missingSizeLabel, pickerMissingTitle } from '../../lib/missingSize';
-
-const SIZE_COLORS: Record<string, string> = {
-  'XS': 'bg-emerald-100 text-emerald-800 border-emerald-300',
-  'S': 'bg-teal-100 text-teal-800 border-teal-300',
-  'M': 'bg-blue-100 text-blue-800 border-blue-300',
-  'L': 'bg-amber-100 text-amber-800 border-amber-300',
-  'XL': 'bg-orange-100 text-orange-800 border-orange-300',
-  'XXL': 'bg-red-100 text-red-800 border-red-300',
-  'XXXL': 'bg-rose-100 text-rose-800 border-rose-300',
-};
+import { SIZE_COLORS } from '../../lib/sizeColors';
 
 interface SizePickerProps {
   value: Size;
@@ -138,4 +129,3 @@ export default function SizePicker({ value, sizeMapping, onChange }: SizePickerP
   );
 }
 
-export { SIZE_COLORS };
