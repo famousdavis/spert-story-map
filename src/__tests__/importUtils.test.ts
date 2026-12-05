@@ -56,7 +56,6 @@ function makeDriver(overrides: Partial<StorageDriver> = {}): StorageDriver {
     listPendingInvites: vi.fn().mockResolvedValue([]),
     removeCollaborator: vi.fn().mockResolvedValue(undefined),
     changeCollaboratorRole: vi.fn().mockResolvedValue({}),
-    addCollaborator: vi.fn().mockResolvedValue({}),
     revokeInvite: vi.fn().mockResolvedValue(undefined),
     resendInvite: vi.fn().mockResolvedValue(undefined),
     ...overrides,

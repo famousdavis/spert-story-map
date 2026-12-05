@@ -3,7 +3,7 @@
 // See LICENSE file in the project root for full license text.
 
 import { useState, useEffect, useId } from 'react';
-import { doc, getDoc, collection, query, where, getDocs, limit } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { callSendInvitationEmail } from '../../lib/callables';
 import { useAuth } from '../../lib/AuthProvider';
@@ -14,7 +14,7 @@ import { Section } from '../ui/Section';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import type { PendingInvite, SendInvitationEmailResult, StorageDriver } from '../../types';
 import { PROJECTS_COL, PROFILES_COL } from '../../lib/firestoreCollections';
-import { CollaboratorRefusal, ALREADY_A_MEMBER } from '../../lib/collaboratorRefusal';
+import { CollaboratorRefusal } from '../../lib/collaboratorRefusal';
 
 /**
  * Project sharing UI — only renders in cloud mode for the project owner.
@@ -51,9 +51,7 @@ export default function ProjectSharingPanel({ productId, withSectionWrapper = fa
   const [members, setMembers] = useState<Record<string, string> | null>(null);
   const [owner, setOwner] = useState<string | null>(null);
   const [ownerStatus, setOwnerStatus] = useState<OwnerStatus>('loading');
-  const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
 
   // Load project members from Firestore.
   // ownerStatus advances loading → owner | not-owner | error based on outcome.
@@ -109,48 +107,6 @@ export default function ProjectSharingPanel({ productId, withSectionWrapper = fa
 
   // ⚠️ `members` is the map read when the panel opened. Never write it back: every write below goes
   // through the driver, which reads the product fresh and writes one member's key (v0.59.2).
-  const handleAddMember = async () => {
-    if (!email.trim() || !db || !driver) return;
-    setError(null);
-    setAdding(true);
-
-    try {
-      // Look up user by email in profiles
-      const q = query(collection(db, PROFILES_COL), where('email', '==', email.trim()), limit(1));
-      const snap = await getDocs(q);
-
-      if (snap.empty) {
-        setError('Unable to add member. Please verify the email address and ensure they have signed in at least once.');
-        setAdding(false);
-        return;
-      }
-
-      const targetDoc = snap.docs[0];
-      // Unreachable: snap.empty was checked above. Guarded rather than asserted
-      // so a future change to that check cannot turn this into a crash.
-      if (!targetDoc) {
-        setError('Unable to add member. Please try again.');
-        setAdding(false);
-        return;
-      }
-      const targetUid = targetDoc.id;
-
-      // Add member as editor. Whether they are already a member is decided by the driver's fresh read.
-      setMembers(await driver.addCollaborator(productId, targetUid, 'editor'));
-      setEmail('');
-    } catch (e) {
-      console.error('Failed to add member:', e instanceof Error ? e.message : 'Unknown error');
-      if (e instanceof CollaboratorRefusal && e.message === ALREADY_A_MEMBER) {
-        if (e.members) setMembers(e.members);
-        setError(e.message);
-      } else {
-        setError('Failed to add member. Please try again.');
-      }
-    } finally {
-      setAdding(false);
-    }
-  };
-
   const handleRemoveMember = async (uid: string) => {
     if (uid === owner || !driver) return;
     setError(null);
@@ -210,7 +166,7 @@ export default function ProjectSharingPanel({ productId, withSectionWrapper = fa
         ))}
       </div>
 
-      {INVITATIONS_ENABLED ? (
+      {INVITATIONS_ENABLED && (
         <InvitationSection
           productId={productId}
           driver={driver}
@@ -219,27 +175,6 @@ export default function ProjectSharingPanel({ productId, withSectionWrapper = fa
           onMembersUpdate={setMembers}
           onOwnerStatusError={() => setOwnerStatus('error')}
         />
-      ) : (
-        /* Legacy single-input UI — preserved byte-for-byte */
-        <div className="flex gap-2">
-          <input
-            type="email"
-            name="memberEmail"
-            autoComplete="off"
-            value={email}
-            onChange={e => { setEmail(e.target.value); setError(null); }}
-            placeholder="Enter email address"
-            className="flex-1 border border-gray-300 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-300 dark:focus:ring-blue-500 focus:border-blue-400 dark:focus:border-blue-500 outline-none"
-            onKeyDown={e => { if (e.key === 'Enter') handleAddMember(); }}
-          />
-          <button
-            onClick={handleAddMember}
-            disabled={!email.trim() || adding}
-            className="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg disabled:opacity-50 transition-colors"
-          >
-            {adding ? 'Adding...' : 'Add'}
-          </button>
-        </div>
       )}
       {error && (
         <p className="text-xs text-red-500 dark:text-red-400 mt-2">{error}</p>
@@ -288,10 +223,11 @@ function MemberRow({ uid, role, isOwner, isSelf, onRemove, onRoleChange }: Membe
         return;
       }
       // Fall back to the suite-wide mirror. A member added through the
-      // cross-app invitation Cloud Function is resolved BY their
-      // spertsuite_profiles doc, but has no per-app profile until they
-      // sign into Story Map specifically — the function only writes
-      // members.{uid}. Without this fallback the row renders a raw UID.
+      // cross-app invitation Cloud Function has no per-app profile until
+      // they sign into Story Map: the function finds the invitee through
+      // Firebase Auth (getUserByEmail, since landing v2.6.3) and writes only
+      // members.{uid}. This read is by uid. Without this fallback the row
+      // renders a raw UID.
       const suiteSnap = await getDoc(doc(database, 'spertsuite_profiles', uid));
       if (!cancelled && suiteSnap.exists()) setProfile(readProfile(suiteSnap.data()));
     })().catch(() => {

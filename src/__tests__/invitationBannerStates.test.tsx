@@ -125,7 +125,8 @@ describe('the banner with the real hook', () => {
     });
     expect(root()).toBe(first);
     expect(classes()).toEqual(['sf-notice', 'sf-notice--caution']);
-    expect(said()).toContain('No pending invitation was found for s@ufl.edu.');
+    expect(said()).toContain(
+      'No pending invitation was found for s@ufl.edu. If you have already accepted it, you should already have access. Otherwise, check that this is the address the invitation was sent to, or ask the person who invited you to send a new one.');
   });
 
   it('this app\'s rows: the claimed sentence as before, with the Local hint', () => {

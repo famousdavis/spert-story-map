@@ -51,8 +51,8 @@ describe('claim wording', () => {
 
   it('outcome 3, with an address, and with a null or empty one', () => {
     expect(claimNoneMessage('s@ufl.edu')).toBe(
-      'No pending invitation was found for s@ufl.edu. Check that this is the address the invitation was sent to, or ask the person who invited you to send a new one.');
-    const none = 'No pending invitation was found for the account you signed in with. Check that this is the address the invitation was sent to, or ask the person who invited you to send a new one.';
+      'No pending invitation was found for s@ufl.edu. If you have already accepted it, you should already have access. Otherwise, check that this is the address the invitation was sent to, or ask the person who invited you to send a new one.');
+    const none = 'No pending invitation was found for the account you signed in with. If you have already accepted it, you should already have access. Otherwise, check that this is the address the invitation was sent to, or ask the person who invited you to send a new one.';
     expect(claimNoneMessage(null)).toBe(none);
     expect(claimNoneMessage('')).toBe(none);
   });

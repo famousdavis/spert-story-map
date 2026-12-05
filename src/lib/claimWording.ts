@@ -75,7 +75,7 @@ export const CLAIM_TIMEOUT_MESSAGE =
 /** Outcome 3: the server answered with no rows. A null or empty email reads "the account you signed in with". */
 export function claimNoneMessage(email: string | null): string {
   const who = email ? email : 'the account you signed in with';
-  return `No pending invitation was found for ${who}. Check that this is the address the invitation was sent to, or ask the person who invited you to send a new one.`;
+  return `No pending invitation was found for ${who}. If you have already accepted it, you should already have access. Otherwise, check that this is the address the invitation was sent to, or ask the person who invited you to send a new one.`;
 }
 
 const TEMPORARY_MESSAGE =

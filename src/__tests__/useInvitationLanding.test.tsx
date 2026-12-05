@@ -33,7 +33,7 @@ const TIMEOUT =
 const TEMPORARY =
   'A temporary problem stopped the invitation from being accepted. Open the link from your invitation email to try again — the invitation is still pending.';
 const noneFor = (who: string) =>
-  `No pending invitation was found for ${who}. Check that this is the address the invitation was sent to, or ask the person who invited you to send a new one.`;
+  `No pending invitation was found for ${who}. If you have already accepted it, you should already have access. Otherwise, check that this is the address the invitation was sent to, or ask the person who invited you to send a new one.`;
 
 type Rows = SpertModelsChangedDetail['claimed'];
 const row = (appId: string, modelName = 'Alpha', modelId = 'm1') => ({ appId, modelId, modelName });

@@ -166,10 +166,6 @@ export function createLocalStorageDriver(): StorageDriver {
       return Promise.resolve({});
     },
 
-    addCollaborator(_productId: string, _uid: string, _role: 'editor' | 'viewer'): Promise<Record<string, string>> {
-      return Promise.resolve({});
-    },
-
     revokeInvite(_tokenId: string): Promise<void> {
       return Promise.resolve();
     },
