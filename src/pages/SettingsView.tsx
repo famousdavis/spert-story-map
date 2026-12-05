@@ -246,7 +246,7 @@ export default function SettingsView() {
         </div>
       </Section>
 
-      <SharingSection productId={product.id} />
+      <SharingSection productId={product.id} productName={product.name} />
 
       {driver && <DataSection product={product} driver={driver} updateProduct={updateProduct} />}
 

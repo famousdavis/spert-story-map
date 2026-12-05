@@ -1,5 +1,16 @@
 # Changelog
 
+## Version 0.60.3 (2026-12-05)
+
+### Added
+
+- **You can now leave a product someone shared with you.** In Product Settings → Sharing, a product shared with you now says "This product was shared with you." and offers **Leave product**. You are asked to confirm: "You will no longer see “‹name›” or be able to open it. Its owner can add you back at any time, without asking you." Once you have left, you are taken to Products, which says "You left “‹name›”." and no longer lists it. Leaving removes only you from the product's members; the product itself, and everyone else's access to it, are unchanged. The owner does not see the button: an owner cannot leave their own product.
+- If leaving does not go through, the page says so and why, for example "You couldn’t leave “‹name›”: the server could not be reached. Nothing was changed.", and you stay on the product.
+
+### Notes
+
+- Changes you make to the product while leaving are held back, not saved. If leaving goes through they are dropped; if it does not, they are saved as usual.
+
 ## Version 0.60.2 (2026-12-04)
 
 ### Changed

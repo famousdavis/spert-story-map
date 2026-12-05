@@ -166,6 +166,11 @@ export function createLocalStorageDriver(): StorageDriver {
       return Promise.resolve({});
     },
 
+    /** Local mode has no members, so there is nothing to leave: refused, never a silent success. */
+    leaveProduct(_productId: string): Promise<void> {
+      return Promise.reject(new Error('Local mode has no members to leave.'));
+    },
+
     revokeInvite(_tokenId: string): Promise<void> {
       return Promise.resolve();
     },

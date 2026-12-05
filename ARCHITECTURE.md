@@ -108,7 +108,8 @@ src/
 │   ├── settings/                     # Global and per-project settings components
 │   │   ├── AppSettingsModal.tsx      # Global settings modal (storage mode + export attribution)
 │   │   ├── StorageSection.tsx        # Storage mode toggle, auth UI, migration controls
-│   │   ├── SharingSection.tsx        # Project sharing (cloud mode, owner only)
+│   │   ├── SharingSection.tsx        # Product sharing (cloud mode): the owner's members and invitations; a member's Leave product (v0.60.3)
+│   │   ├── LeaveProductSection.tsx   # Leave product: confirm, the driver's leaveProduct, then Products (v0.60.3)
 │   │   ├── TosConsentModal.tsx       # Clickwrap ToS/Privacy consent modal for cloud sign-in
 │   │   ├── SizeMappingSection.tsx    # T-shirt size mapping editor
 │   │   └── DataSection.tsx           # Per-project import (parseImportFile + updateProduct) and export buttons

@@ -12,14 +12,19 @@ import { INVITATIONS_ENABLED } from '../../lib/featureFlags';
 import { parseBulkEmails, mapInvitationError } from '../../lib/invitationErrors';
 import { Section } from '../ui/Section';
 import ConfirmDialog from '../ui/ConfirmDialog';
+import LeaveProductSection from './LeaveProductSection';
 import type { PendingInvite, SendInvitationEmailResult, StorageDriver } from '../../types';
 import { PROJECTS_COL, PROFILES_COL } from '../../lib/firestoreCollections';
 import { CollaboratorRefusal } from '../../lib/collaboratorRefusal';
 
 /**
- * Project sharing UI — only renders in cloud mode for the project owner.
- * Reads/writes members directly from Firestore (not through the driver,
- * which strips ownership fields from products).
+ * Product sharing UI, cloud mode only. The owner (the `owner` field) gets the members list,
+ * role changes, removal and invitations. Since v0.60.3 a member who is not the owner gets
+ * "This product was shared with you." and Leave product (`LeaveProductSection`), when the
+ * caller passes `productName` and `onLeft` (the Settings page does; the homepage ShareDialog
+ * is owner-only and does not). Anyone else sees nothing.
+ * Reads members directly from Firestore (the driver strips ownership fields from products);
+ * every write goes through the driver.
  *
  * Rendered by SharingSection (Settings page) with `withSectionWrapper`,
  * and by ShareDialog (homepage modal) without — so the modal body is
@@ -28,6 +33,9 @@ import { CollaboratorRefusal } from '../../lib/collaboratorRefusal';
 interface ProjectSharingPanelProps {
   productId: string;
   withSectionWrapper?: boolean;
+  /** For a member's Leave product (v0.60.3). Without both, a member sees nothing. */
+  productName?: string;
+  onLeft?: (name: string) => void;
 }
 
 /**
@@ -35,7 +43,7 @@ interface ProjectSharingPanelProps {
  *
  *   loading    — initial fetch in flight; render nothing yet
  *   owner      — fetch succeeded, current user is the project owner
- *   not-owner  — fetch succeeded, current user is not the owner; render nothing
+ *   not-owner  — fetch succeeded, current user is not the owner: Leave product if a member
  *   error      — fetch threw or doc missing; render a visible "couldn't load" message
  *
  * Replaces the previous boolean `isOwner` derivation, which silently rendered
@@ -44,7 +52,7 @@ interface ProjectSharingPanelProps {
  */
 type OwnerStatus = 'loading' | 'owner' | 'not-owner' | 'error';
 
-export default function ProjectSharingPanel({ productId, withSectionWrapper = false }: ProjectSharingPanelProps) {
+export default function ProjectSharingPanel({ productId, withSectionWrapper = false, productName, onLeft }: ProjectSharingPanelProps) {
   const { user } = useAuth();
   const { mode, driver } = useStorage();
 
@@ -93,7 +101,16 @@ export default function ProjectSharingPanel({ productId, withSectionWrapper = fa
   // visible message inside the optional Section wrapper.
   if (mode !== 'cloud' || !user) return null;
   if (ownerStatus === 'loading') return null;
-  if (ownerStatus === 'not-owner') return null;
+  if (ownerStatus === 'not-owner') {
+    // The gate is the `owner` field (ownerStatus), never the role: someone holding the role
+    // 'owner' who is not the owner can still remove their own key (v0.60.3).
+    const isMember = !!members && Object.prototype.hasOwnProperty.call(members, user.uid);
+    if (!isMember || productName === undefined || !onLeft) return null;
+    const leaveBody = (
+      <LeaveProductSection productId={productId} productName={productName} driver={driver} onLeft={onLeft} />
+    );
+    return withSectionWrapper ? <Section title="Sharing">{leaveBody}</Section> : leaveBody;
+  }
   if (ownerStatus === 'error') {
     const errorBody = (
       <p className="text-sm text-red-500 dark:text-red-400">
