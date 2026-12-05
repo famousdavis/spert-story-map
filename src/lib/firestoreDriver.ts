@@ -47,6 +47,7 @@ import { dismissGuardedLoad, reportGuardedLoad } from './cloudLoadNotices';
 import { normalizeUpdatedAt } from './updated-at';
 import {
   CollaboratorRefusal, NOT_A_MEMBER, ONLY_OWNER_CHANGES_ROLES, PRODUCT_NOT_FOUND,
+  LEAVE_IS_OWNER, LEAVE_NOT_A_MEMBER,
 } from './collaboratorRefusal';
 
 /** Remove Firestore-only fields from product data. */
@@ -117,6 +118,26 @@ export function createFirestoreDriver(uid: string): StorageDriver {
   const productSavedSubs = new Set<(productId: string, updatedAt: string) => void>();
   let productTimer: ReturnType<typeof setTimeout> | null = null;
   let productPending: Product | null = null;
+  /**
+   * Products whose Leave write is out (v0.60.3), each with the listener errors held meanwhile.
+   * While a product is here its debounced save is HELD, not written: a flush skips it and its
+   * changelog `arrayUnion` is not sent (and the baseline does not move). A Leave that succeeds
+   * discards both; a refused one releases the save and replays the errors, so nothing local is lost.
+   * The open product's own listener reports `permission-denied` as the Leave lands; holding it is
+   * what keeps `useProduct` from sending the person to the "no longer have access" banner.
+   */
+  const leaving = new Map<string, Array<() => void>>();
+  /** The debounced product save. A save held for a Leave returns here without writing. */
+  function armProductTimer(): void {
+    if (productTimer) clearTimeout(productTimer);
+    productTimer = setTimeout(() => {
+      productTimer = null;
+      const p = productPending;
+      if (!p || leaving.has(p.id)) return;
+      productPending = null;
+      doSaveProduct(p);
+    }, 200);
+  }
   let prefsTimer: ReturnType<typeof setTimeout> | null = null;
   /** Settings entries not yet handed to a write (v0.55.14): see prefEntries.ts. */
   let prefsPending: PrefEntry[] = [];
@@ -128,9 +149,10 @@ export function createFirestoreDriver(uid: string): StorageDriver {
    */
   const prefsInFlight = new Set<PrefEntry[]>();
 
-  // Active onSnapshot unsubscribers (audit L3). Tracked centrally so
-  // signOutCleanup can detach all listeners before credential revocation.
-  const activeListeners = new Set<() => void>();
+  // Active onSnapshot unsubscribers (audit L3), each with its product id. Tracked centrally so
+  // signOutCleanup can detach all listeners before credential revocation, and a Leave can detach
+  // the left product's (v0.60.3).
+  const activeListeners = new Map<() => void, string>();
 
   // Per-product changelog baseline: signatures of entries the server is
   // known to already have. doSaveProduct sends only the delta via
@@ -270,7 +292,9 @@ export function createFirestoreDriver(uid: string): StorageDriver {
       // `updatedAt` is now what a colleague and a reload will read.
       reportProductSaved(product.id, updatedAt);
 
-      if (newEntries.length > 0) {
+      // Not while the product's Leave is out: it could land after the Leave and be refused. The
+      // baseline stays where it is, so a refused Leave re-sends these at the next save.
+      if (newEntries.length > 0 && !leaving.has(product.id)) {
         await updateDoc(ref, { _changeLog: arrayUnion(...newEntries) });
         advanceBaseline(product.id, newEntries);
       }
@@ -462,13 +486,7 @@ export function createFirestoreDriver(uid: string): StorageDriver {
     /** Debounced save (200ms). Never sets owner/members. */
     saveProduct(product: Product) {
       productPending = product;
-      if (productTimer) clearTimeout(productTimer);
-      productTimer = setTimeout(() => {
-        productTimer = null;
-        const p = productPending;
-        productPending = null;
-        doSaveProduct(p!);
-      }, 200);
+      armProductTimer();
       return Promise.resolve();
     },
 
@@ -630,7 +648,9 @@ export function createFirestoreDriver(uid: string): StorageDriver {
      * At most 200ms of typing could be lost on tab close.
      */
     flushPendingSaves() {
-      if (productTimer && productPending) {
+      // A save held for a Leave is not flushed: leaving the product's page flushes, and a write
+      // after the Leave is refused.
+      if (productTimer && productPending && !leaving.has(productPending.id)) {
         clearTimeout(productTimer);
         productTimer = null;
         const p = productPending;
@@ -752,13 +772,20 @@ export function createFirestoreDriver(uid: string): StorageDriver {
           console.error('Firestore listener error:', error instanceof Error ? error.message : 'Unknown error');
           // Route to per-call onError (Pass 5 permission-denied path) when
           // provided; otherwise fall back to the save-error banner.
-          if (onError) {
-            onError(error);
-          } else {
-            for (const cb of saveErrorSubs) {
-              try { cb(error); } catch (err) { console.error('onSaveError subscriber threw:', err); }
+          const report = () => {
+            if (onError) {
+              onError(error);
+            } else {
+              for (const cb of saveErrorSubs) {
+                try { cb(error); } catch (err) { console.error('onSaveError subscriber threw:', err); }
+              }
             }
-          }
+          };
+          // While this product's Leave is out, held: dropped if the Leave lands (the Leave's own
+          // page change follows), reported if it is refused.
+          const held = leaving.get(id);
+          if (held) held.push(report);
+          else report();
         },
       );
       // Wrap so tearDownListeners and the consumer's React-effect-cleanup
@@ -769,7 +796,7 @@ export function createFirestoreDriver(uid: string): StorageDriver {
           rawUnsubscribe();
         }
       };
-      activeListeners.add(wrapped);
+      activeListeners.set(wrapped, id);
       return wrapped;
     },
 
@@ -782,7 +809,7 @@ export function createFirestoreDriver(uid: string): StorageDriver {
      */
     tearDownListeners() {
       // Snapshot first because `wrapped()` mutates `activeListeners`.
-      const all = Array.from(activeListeners);
+      const all = Array.from(activeListeners.keys());
       for (const unsub of all) unsub();
     },
 
@@ -899,6 +926,56 @@ export function createFirestoreDriver(uid: string): StorageDriver {
         if (!(e instanceof CollaboratorRefusal)) handleWriteError(e);
         throw e;
       }
+    },
+
+    /**
+     * Leave a product someone shared with you (v0.60.3, A-01). A transaction in
+     * `removeCollaborator`'s shape: read fresh, refuse (`CollaboratorRefusal`) if you are the
+     * `owner` field or not a key of `members`, then write `members.<uid>` as deleteField() and
+     * nothing else; the Leave rule refuses a write that changes any other field. A transaction,
+     * not a bare `updateDoc`, so that offline it fails (and is shown) instead of queuing and landing later.
+     *
+     * The gate is the `owner` FIELD, not the role: someone given the role 'owner' who is not the
+     * owner can still remove their own key, through the owner's update rule.
+     *
+     * Never `handleWriteError`: the Sharing panel shows the refusal. On success the product's held
+     * save, changelog baseline, repairs and load notice are dropped. Nothing is deleted from the
+     * cloud: the rules refuse a non-owner's delete.
+     */
+    async leaveProduct(productId: string): Promise<void> {
+      leaving.set(productId, []);
+      try {
+        const ref = doc(requireDb(), PROJECTS_COL, productId);
+        await runTransaction(requireDb(), async (tx) => {
+          const snap = await tx.get(ref);
+          if (!snap.exists()) throw new CollaboratorRefusal(LEAVE_NOT_A_MEMBER);
+          const data = snap.data();
+          if (data.owner === uid) throw new CollaboratorRefusal(LEAVE_IS_OWNER);
+          const members = (data.members as Record<string, string> | undefined) ?? {};
+          if (!Object.prototype.hasOwnProperty.call(members, uid)) throw new CollaboratorRefusal(LEAVE_NOT_A_MEMBER);
+          tx.update(ref, { [`members.${uid}`]: deleteField() });
+        });
+      } catch (e) {
+        // Refused: the product is still ours. Release the held save, then report what the
+        // listener said meanwhile (a denial seen now means access really was lost).
+        const held = leaving.get(productId) ?? [];
+        leaving.delete(productId);
+        if (productPending?.id === productId && !productTimer) armProductTimer();
+        held.forEach(report => report());
+        throw e;
+      }
+      // Detach the product's listeners BEFORE the hold ends. Their permission-denied follows the
+      // write by 1-2 ms (emulator, 20 of 20 rounds), before React has left the page, and reported
+      // it would send the person to "You no longer have access" instead of "You left".
+      for (const [unsub, pid] of Array.from(activeListeners)) if (pid === productId) unsub();
+      leaving.delete(productId);
+      if (productPending?.id === productId) {
+        if (productTimer) { clearTimeout(productTimer); productTimer = null; }
+        productPending = null;
+      }
+      changeLogBaseline.delete(productId);
+      repairsDue.delete(productId);
+      dismissGuardedLoad(productId);
     },
 
     async revokeInvite(tokenId: string): Promise<void> {

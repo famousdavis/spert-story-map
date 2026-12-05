@@ -19,6 +19,7 @@ import { getStrandedRows } from '../lib/reconciliation';
 import { cloneName } from '../lib/cloneName';
 import { sampleName, sampleAddedMessage } from '../lib/sampleName';
 import { announceApp } from '../lib/appAnnouncer';
+import { leftNotice } from '../lib/leaveProductText';
 import { swallowRestOfGesture } from '../lib/gestureGuard';
 import { useStorage } from '../lib/StorageProvider';
 import { useAuth } from '../lib/AuthProvider';
@@ -86,6 +87,8 @@ export default function ProductList() {
   // cold-load against a now-inaccessible project). Cleared by the explicit
   // Dismiss button or by router-state cleanup below.
   const [accessDeniedMsg, setAccessDeniedMsg] = useState(false);
+  /** The product the person just left (v0.60.3), from the router state SharingSection sends. */
+  const [leftName, setLeftName] = useState<string | null>(null);
   // Save error banner — multi-subscriber to driver.onSaveError. ProductLayout
   // also subscribes; both surface independently because users can hit save
   // failures from either screen.
@@ -165,9 +168,16 @@ export default function ProductList() {
   // is a no-op.
   /* eslint-disable react-hooks/exhaustive-deps -- mount-once; StrictMode double-fire is no-op after first clear */
   useEffect(() => {
-    const denied = (location.state as { productAccessDenied?: boolean } | null)?.productAccessDenied;
+    const routed = location.state as { productAccessDenied?: boolean; leftProduct?: unknown } | null;
+    const denied = routed?.productAccessDenied;
+    const left = typeof routed?.leftProduct === 'string' ? routed.leftProduct : null;
+    if (left !== null) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot notice from router state
+      setLeftName(left);
+      navigate(location.pathname, { replace: true, state: null });
+    }
     if (denied) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot banner from router state
+      // No directive here: the rule reports only the effect's first setState, which is above.
       setAccessDeniedMsg(true);
       // Clear the router state so a subsequent navigation (back/forward, link
       // click) doesn't re-trigger the banner on re-mount.
@@ -405,6 +415,16 @@ export default function ProductList() {
           {archive.archivedCount > 0 && <ShowArchivedFilter count={archive.archivedCount} checked={archive.showArchived} onChange={archive.setShowArchived} />}
           {settingsUnread && <GridNote text={SETTINGS_UNREAD_NOTICE} />}
           {archive.notice && <GridNote text={archive.notice} />}
+        </div>
+      )}
+
+      {/* After Leave product (v0.60.3): one-shot, from SharingSection's router state. */}
+      {leftName !== null && (
+        <div role="status" className="sf-notice sf-notice--success sf-below">
+          <p>{leftNotice(leftName)}</p>
+          <button type="button" onClick={() => setLeftName(null)} className="sf-notice-dismiss">
+            Dismiss
+          </button>
         </div>
       )}
 

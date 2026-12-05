@@ -316,6 +316,12 @@ export interface StorageDriver {
   removeCollaborator(productId: string, uid: string): Promise<void>;
   /** Read fresh, write only `members.<uid>`, return the fresh map (v0.59.2). Refuses with `CollaboratorRefusal`. */
   changeCollaboratorRole(productId: string, uid: string, role: 'editor' | 'viewer'): Promise<Record<string, string>>;
+  /**
+   * Leave a product someone shared with you (v0.60.3): write `members.<uid>` as deleteField() and
+   * nothing else. Refuses with `CollaboratorRefusal` for the owner or a non-member. Never deletes the
+   * product. The local driver refuses: local mode has no members.
+   */
+  leaveProduct(productId: string): Promise<void>;
   revokeInvite(tokenId: string): Promise<void>;
   resendInvite(tokenId: string): Promise<void>;
 }

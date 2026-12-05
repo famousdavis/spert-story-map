@@ -20,3 +20,7 @@ export class CollaboratorRefusal extends Error {
 export const NOT_A_MEMBER = 'This person is no longer a member of this product.';
 export const ONLY_OWNER_CHANGES_ROLES = 'Only the owner can change roles.';
 export const PRODUCT_NOT_FOUND = 'Product not found.';
+
+// Leave (v0.60.3). Lower case: each is the reason inside "You couldn’t leave “‹name›”: ‹reason›."
+export const LEAVE_NOT_A_MEMBER = 'you are no longer a member of it';
+export const LEAVE_IS_OWNER = 'you are its owner';
