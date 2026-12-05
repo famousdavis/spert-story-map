@@ -19,7 +19,9 @@ import { getStrandedRows } from '../lib/reconciliation';
 import { cloneName } from '../lib/cloneName';
 import { sampleName, sampleAddedMessage } from '../lib/sampleName';
 import { announceApp } from '../lib/appAnnouncer';
-import { leftNotice } from '../lib/leaveProductText';
+import { LEAVE_BUTTON, LEAVE_TITLE, leaveConfirmBody, leftNotice } from '../lib/leaveProductText';
+import { useTileLeave } from '../hooks/useTileLeave';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { swallowRestOfGesture } from '../lib/gestureGuard';
 import { useStorage } from '../lib/StorageProvider';
 import { useAuth } from '../lib/AuthProvider';
@@ -54,8 +56,11 @@ type EnrichedProduct = ReturnType<typeof enrichProduct>;
 
 type DialogState = { kind: 'new' } | { kind: 'edit'; id: string; name: string; description: string };
 type DeleteTarget = { id: string; name: string; next?: string; prev?: string };
-/** After a delete (v0.55.0). Load Sample's welcome-panel focus request went in v0.58.0: it now leaves the page. */
-type FocusRequest = { kind: 'deleted' } & DeleteTarget;
+/**
+ * After a delete (v0.55.0) or a tile's Leave (v0.60.4). Load Sample's welcome-panel focus request went in
+ * v0.58.0: it now leaves the page.
+ */
+type FocusRequest = { kind: 'deleted' | 'left' } & DeleteTarget;
 
 /**
  * The person's role on a project, as the Firestore rules decide it (`members[uid]`). Local mode:
@@ -64,6 +69,16 @@ type FocusRequest = { kind: 'deleted' } & DeleteTarget;
 function roleOf(p: Product, isCloud: boolean, uid: string | undefined): MemberRole | undefined {
   if (!isCloud) return 'owner';
   return uid ? p._members?.[uid] : undefined;
+}
+
+/**
+ * Leave in Delete's place on the tile (v0.60.4, A-01): cloud, signed in, NOT the `owner` field, and
+ * the person's own key in the members map. The Sharing panel's and the driver's test. Never the
+ * role (someone holding the role 'owner' who is not the owner leaves), and never `isShared`, which
+ * is false when `_owner` is null.
+ */
+function canLeaveOf(p: Product, isCloud: boolean, uid: string | undefined): boolean {
+  return isCloud && !!uid && p._owner !== uid && !!p._members && Object.prototype.hasOwnProperty.call(p._members, uid);
 }
 
 export default function ProductList() {
@@ -228,10 +243,11 @@ export default function ProductList() {
   useEffect(() => {
     if (!focusRequest) return;
     const root = mainRef.current;
-    // A refused delete leaves the project listed: focus goes back to its Delete. Otherwise the
-    // next tile's open button, else the previous one's, else New Product.
+    // A refused delete or Leave leaves the project listed: focus goes back to its Delete or Leave.
+    // Otherwise the next tile's open button, else the previous one's, else New Product.
     const { id, next, prev } = focusRequest;
     const target = findTileControl(root, id, 'delete')
+      ?? findTileControl(root, id, 'leave')
       ?? (next ? findTileControl(root, next, 'open') : null)
       ?? (prev ? findTileControl(root, prev, 'open') : null)
       ?? newProjectRef.current;
@@ -347,6 +363,16 @@ export default function ProductList() {
     setFocusRequest({ kind: 'deleted', ...target });
   };
 
+  // Leave from the tile (v0.60.4): the in-product Leave's write, dialog and words.
+  const leave = useTileLeave({
+    driver,
+    shown: archive.shown,
+    refresh,
+    onGone: archive.dropEntry,
+    onLeft: setLeftName,
+    requestFocus: target => setFocusRequest({ kind: 'left', ...target }),
+  });
+
   const handleExport = async (id: string) => {
     if (!driver) return;
     const product = await driver.loadProduct(id);
@@ -386,6 +412,7 @@ export default function ProductList() {
       isShared: !!(p._owner && user && p._owner !== user.uid),
       canEdit: role === 'owner' || role === 'editor',
       canDelete: role === 'owner',
+      canLeave: canLeaveOf(p, isCloudMode, user?.uid),
       showShare: isCloudMode && role === 'owner',
     };
   });
@@ -423,6 +450,16 @@ export default function ProductList() {
         <div role="status" className="sf-notice sf-notice--success sf-below">
           <p>{leftNotice(leftName)}</p>
           <button type="button" onClick={() => setLeftName(null)} className="sf-notice-dismiss">
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* A refused Leave from a tile (v0.60.4): always shown, never swallowed. */}
+      {leave.refusal !== null && (
+        <div role="alert" className="sf-notice sf-notice--error sf-below">
+          <p>{leave.refusal}</p>
+          <button type="button" onClick={leave.dismissRefusal} className="sf-notice-dismiss">
             Dismiss
           </button>
         </div>
@@ -486,6 +523,8 @@ export default function ProductList() {
         onEdit={openEdit}
         onClone={handleClone}
         onDelete={openDelete}
+        onLeave={leave.open}
+        leavingId={leave.leavingId}
         onMove={(draggedId, targetId) => { void order.moveOnto(draggedId, targetId, archive.hiddenIds); }}
         colorOpenFor={archive.colorOpenFor}
         onColorOpenChange={archive.setColorOpen}
@@ -520,6 +559,19 @@ export default function ProductList() {
           returnFocusTo={() => (deleteConfirmedRef.current
             ? null
             : findTileControl(mainRef.current, deleteTarget.id, 'delete'))}
+        />
+      )}
+
+      {leave.target && (
+        <ConfirmDialog
+          open
+          onClose={leave.cancel}
+          onConfirm={() => void leave.confirm()}
+          title={LEAVE_TITLE}
+          message={leaveConfirmBody(leave.target.name)}
+          confirmLabel={LEAVE_BUTTON}
+          cancelLabel="Cancel"
+          danger
         />
       )}
 
