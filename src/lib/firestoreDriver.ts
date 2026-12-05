@@ -46,7 +46,7 @@ import { guardCloudProduct } from './cloudLoadGuard';
 import { dismissGuardedLoad, reportGuardedLoad } from './cloudLoadNotices';
 import { normalizeUpdatedAt } from './updated-at';
 import {
-  CollaboratorRefusal, ALREADY_A_MEMBER, NOT_A_MEMBER, ONLY_OWNER_CHANGES_ROLES, PRODUCT_NOT_FOUND,
+  CollaboratorRefusal, NOT_A_MEMBER, ONLY_OWNER_CHANGES_ROLES, PRODUCT_NOT_FOUND,
 } from './collaboratorRefusal';
 
 /** Remove Firestore-only fields from product data. */
@@ -896,30 +896,6 @@ export function createFirestoreDriver(uid: string): StorageDriver {
         });
       } catch (e) {
         // A refusal is an answer, not a failed write: no save-error banner for it.
-        if (!(e instanceof CollaboratorRefusal)) handleWriteError(e);
-        throw e;
-      }
-    },
-
-    /**
-     * Add a member (v0.59.2). Used only by the legacy single-address form, which renders when
-     * `INVITATIONS_ENABLED` is false. Same shape as `changeCollaboratorRole`: read fresh, check
-     * there, write only `members.<targetUid>`, return the fresh map.
-     */
-    async addCollaborator(productId: string, targetUid: string, role: 'editor' | 'viewer'): Promise<Record<string, string>> {
-      try {
-        const ref = doc(requireDb(), PROJECTS_COL, productId);
-        return await runTransaction(requireDb(), async (tx) => {
-          const snap = await tx.get(ref);
-          if (!snap.exists()) throw new CollaboratorRefusal(PRODUCT_NOT_FOUND);
-          const data = snap.data();
-          const fresh = { ...((data.members as Record<string, string> | undefined) ?? {}) };
-          if (data.owner !== uid) throw new Error('Only the owner can add members.');
-          if (Object.prototype.hasOwnProperty.call(fresh, targetUid)) throw new CollaboratorRefusal(ALREADY_A_MEMBER, fresh);
-          tx.update(ref, { [`members.${targetUid}`]: role });
-          return { ...fresh, [targetUid]: role };
-        });
-      } catch (e) {
         if (!(e instanceof CollaboratorRefusal)) handleWriteError(e);
         throw e;
       }

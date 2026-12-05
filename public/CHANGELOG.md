@@ -1,5 +1,15 @@
 # Changelog
 
+## Version 0.60.2 (2026-12-04)
+
+### Changed
+
+- **A clearer message when you open an invitation you have already accepted.** If you sign in from an invitation link and no pending invitation is found, the message now says: "No pending invitation was found for ‹your address›. If you have already accepted it, you should already have access. Otherwise, check that this is the address the invitation was sent to, or ask the person who invited you to send a new one." Before, it told you to ask for a new invitation even when you already had access. The other SPERT apps say the same.
+
+### Notes
+
+- Removed an old way of adding a member by email address in Product Settings → Sharing. It was switched off and could not appear (members are added by invitation), and it could no longer work. Also corrected two code comments, and one test file's notes, that said invitations find people through their profile; they are found through their sign-in account, and profiles are only read to show names and email addresses.
+
 ## Version 0.60.1 (2026-12-03)
 
 **Nothing changes for anyone using the app.** This release updates dependencies, almost all of them tools used to build and test it rather than code that runs in your browser.

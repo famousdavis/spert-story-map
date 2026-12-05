@@ -73,7 +73,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             { ...sanitizeForFirestore(profilePayload), updatedAt: serverTimestamp() },
             { merge: true },
           );
-          // Suite-wide profile (cross-app invitation email lookup)
+          // Suite-wide profile: read by uid, for names and emails (MemberRow's fallback here, and
+          // other SPERT apps). Invitees are found through Firebase Auth, not this document (landing v2.6.3).
           await setDoc(
             doc(db, 'spertsuite_profiles', firebaseUser.uid),
             { ...sanitizeForFirestore(profilePayload), updatedAt: serverTimestamp() },

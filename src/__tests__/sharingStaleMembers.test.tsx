@@ -10,7 +10,7 @@
 // since (an accepted invitation) was dropped. The rules let an owner change `members` freely, so nothing
 // on the server caught it.
 //
-// Now a role change, and the legacy add behind the invitation flag, is a transaction that reads the
+// Now a role change is a transaction that reads the
 // document fresh, checks ownership and membership there, and writes only `members.<uid>`. The panel then
 // shows the map the transaction read.
 //
@@ -190,26 +190,5 @@ describe('the driver\'s collaborator writes', () => {
     await expect(driver().changeCollaboratorRole('p1', OWNER, 'viewer'))
       .resolves.toEqual({ [OWNER]: 'owner', [M]: 'editor', [R]: 'viewer' });
     expect(members()?.[OWNER]).toBe('owner');
-  });
-
-  it('the legacy add keeps a member added meanwhile (P6)', async () => {
-    // The panel opened with OWNER, M, R; N joined since.
-    stored = { ...stored, members: { [OWNER]: 'owner', [M]: 'editor', [R]: 'viewer', [N]: 'viewer' } };
-    await expect(driver().addCollaborator('p1', 'x-uid', 'editor')).resolves.toEqual({
-      [OWNER]: 'owner', [M]: 'editor', [R]: 'viewer', [N]: 'viewer', 'x-uid': 'editor',
-    });
-    expect(members()).toEqual({ [OWNER]: 'owner', [M]: 'editor', [R]: 'viewer', [N]: 'viewer', 'x-uid': 'editor' });
-  });
-
-  it('the legacy add refuses someone already a member, by the fresh read, and keeps their role', async () => {
-    stored = { ...stored, members: { [OWNER]: 'owner', [N]: 'viewer' } };
-    await expect(driver().addCollaborator('p1', N, 'editor')).rejects.toThrow(/^This user is already a member\.$/);
-    expect(members()).toEqual({ [OWNER]: 'owner', [N]: 'viewer' });
-  });
-
-  it('the legacy add refuses when the user is no longer the owner', async () => {
-    stored = { owner: M, members: { [M]: 'owner', [OWNER]: 'editor' } };
-    await expect(driver().addCollaborator('p1', 'x-uid', 'editor')).rejects.toThrow();
-    expect(members()).toEqual({ [M]: 'owner', [OWNER]: 'editor' });
   });
 });

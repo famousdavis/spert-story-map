@@ -19,5 +19,4 @@ export class CollaboratorRefusal extends Error {
 
 export const NOT_A_MEMBER = 'This person is no longer a member of this product.';
 export const ONLY_OWNER_CHANGES_ROLES = 'Only the owner can change roles.';
-export const ALREADY_A_MEMBER = 'This user is already a member.';
 export const PRODUCT_NOT_FOUND = 'Product not found.';

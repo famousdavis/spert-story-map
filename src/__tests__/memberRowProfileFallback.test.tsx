@@ -20,6 +20,8 @@
 // firestore.rules already permits `get` on spertsuite_profiles for any authed
 // user, so no rules change was needed.
 //
+// Since landing v2.6.3 (SH-1) the function finds invitees through Firebase Auth; the fallback this file pins is unchanged.
+//
 // Observed in production 2026-07-28 (SPERT Story Map, "ChatGPT Italy Vacation").
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -44,11 +46,6 @@ vi.mock('firebase/firestore', () => ({
     return { exists: () => data !== undefined, data: () => data };
   },
   updateDoc: vi.fn().mockResolvedValue(undefined),
-  collection: (_db: unknown, col: string) => ({ col }),
-  query: (...a: unknown[]) => a,
-  where: (...a: unknown[]) => a,
-  limit: (...a: unknown[]) => a,
-  getDocs: vi.fn().mockResolvedValue({ empty: true, docs: [] }),
 }));
 
 vi.mock('../lib/AuthProvider', () => ({
