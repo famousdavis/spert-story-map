@@ -20,6 +20,8 @@ export interface GridProject extends TileProject {
   isShared: boolean;
   canEdit: boolean;
   canDelete: boolean;
+  /** v0.60.4: Leave in Delete's place (a member who is not the owner). */
+  canLeave: boolean;
   showShare: boolean;
   /** v0.56.0: this person's colour and archive for it, and why they are off (or null). */
   color: TileColor | undefined;
@@ -35,6 +37,9 @@ interface ProjectGridProps {
   onEdit: (id: string) => void;
   onClone: (id: string) => void;
   onDelete: (id: string) => void;
+  onLeave: (id: string) => void;
+  /** The product whose Leave is in flight, or null. */
+  leavingId: string | null;
   /** The project `draggedId` was dropped on the tile of `targetId` (never the same id). */
   onMove: (draggedId: string, targetId: string) => void;
   /** The product whose Tile color popover is open, or null. */
@@ -48,7 +53,7 @@ interface ProjectGridProps {
 }
 
 export default function ProjectGrid({
-  projects, onOpen, onShare, onExport, onEdit, onClone, onDelete, onMove,
+  projects, onOpen, onShare, onExport, onEdit, onClone, onDelete, onLeave, leavingId, onMove,
   colorOpenFor, onColorOpenChange, onPickColor, onArchive, onUnarchive, dragDisabledReason,
 }: ProjectGridProps) {
   // Ids for each tile's descriptions, by tile index: a project id may hold a space, and
@@ -92,6 +97,8 @@ export default function ProjectGrid({
           isShared={p.isShared}
           canEdit={p.canEdit}
           canDelete={p.canDelete}
+          canLeave={p.canLeave}
+          leaving={leavingId === p.id}
           showShare={p.showShare}
           isDragged={draggedId === p.id}
           isDropTarget={overId === p.id}
@@ -110,6 +117,7 @@ export default function ProjectGrid({
           onEdit={() => onEdit(p.id)}
           onClone={() => onClone(p.id)}
           onDelete={() => onDelete(p.id)}
+          onLeave={() => onLeave(p.id)}
           onGripDragStart={e => handleGripDragStart(e, p.id, index)}
           onDragEnd={endDrag}
           onDragOver={e => {

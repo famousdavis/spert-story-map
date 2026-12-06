@@ -65,6 +65,21 @@ export function TrashIconButton(props: IconButtonProps) {
   );
 }
 
+/**
+ * Leave (v0.60.4, A-01): a door with an arrow going out, the suite's shared glyph (GanttApp's, CFD's and
+ * Forecaster's drawing). In Delete's place, at Delete's size and hue, on a tile a member who is not the
+ * owner sees.
+ */
+export function LeaveIconButton(props: IconButtonProps) {
+  return (
+    <IconButton {...props} hue={ICON_HUE_RED}>
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <polyline points="16 17 21 12 16 7" />
+      <line x1="21" y1="12" x2="9" y2="12" />
+    </IconButton>
+  );
+}
+
 export function PencilIconButton(props: IconButtonProps) {
   return (
     <IconButton {...props} hue={ICON_HUE_BLUE}>

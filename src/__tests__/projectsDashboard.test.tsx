@@ -286,62 +286,107 @@ describe('names and titles (O14)', () => {
   });
 });
 
-describe('who may Edit, Delete and Share (R6, R13, R21, O17)', () => {
+describe('who may Edit, Delete, Leave and Share (R6, R13, R21, O17; Leave v0.60.4)', () => {
+  /** The tile's first row: grip, name, badges, and Delete's slot. */
+  const nameRow = (tile: HTMLElement) => req(tile.querySelector('h3')?.parentElement, 'name row');
+  /** The control in Delete's slot: the name row's last element. */
+  const slotButtons = (tile: HTMLElement) => Array.from(req(nameRow(tile).lastElementChild, 'slot').querySelectorAll('button'));
+
+  const tileFor = async (p: Product) => {
+    cloudAs('me', [p]);
+    renderPage();
+    return req((await screen.findAllByRole('listitem'))[0], 'tile');
+  };
+
   const controls = async (role: 'owner' | 'editor' | 'viewer' | 'none') => {
     const members: Record<string, 'owner' | 'editor' | 'viewer'> = { boss: 'owner' };
     if (role !== 'none') members.me = role;
-    cloudAs('me', [makeProject({ id: 'p1', name: 'Alpha', owner: role === 'owner' ? 'me' : 'boss', members })]);
-    renderPage();
-    const tile = req((await screen.findAllByRole('listitem'))[0], 'tile');
-    const del = within(tile).getByRole('button', { name: 'Delete Alpha' }) as HTMLButtonElement;
+    const tile = await tileFor(makeProject({ id: 'p1', name: 'Alpha', owner: role === 'owner' ? 'me' : 'boss', members }));
+    const del = within(tile).queryByRole('button', { name: 'Delete Alpha' }) as HTMLButtonElement | null;
+    const leave = within(tile).queryByRole('button', { name: 'Leave Alpha' }) as HTMLButtonElement | null;
     const edit = within(tile).getByRole('button', { name: 'Edit Alpha' }) as HTMLButtonElement;
     const share = within(tile).queryByRole('button', { name: 'Share Alpha' });
-    return { del, edit, share };
+    return { tile, del, leave, edit, share };
   };
 
-  it('owner: Delete, Edit and Share', async () => {
-    const { del, edit, share } = await controls('owner');
-    expect([del.disabled, edit.disabled, share !== null]).toEqual([false, false, true]);
-    expect(del.getAttribute('aria-describedby')).toBeNull();
+  /** A member tile: Leave alone in Delete's slot, offered, titled "Leave product"; no Delete anywhere on the tile. */
+  const expectLeaveInSlot = (tile: HTMLElement, name: string) => {
+    const leave = within(tile).getByRole('button', { name: `Leave ${name}` }) as HTMLButtonElement;
+    expect(slotButtons(tile)).toEqual([leave]);
+    expect(leave.disabled).toBe(false);
+    expect(leave.getAttribute('title')).toBe('Leave product');
+    expect(within(tile).queryByRole('button', { name: `Delete ${name}` })).toBeNull();
+  };
+
+  it('owner: Delete in its slot, Edit and Share, and no Leave', async () => {
+    const { tile, del, leave, edit, share } = await controls('owner');
+    expect([req(del, 'Delete').disabled, edit.disabled, share !== null, leave]).toEqual([false, false, true, null]);
+    expect(slotButtons(tile)).toEqual([del]);
+    expect(req(del, 'Delete').getAttribute('aria-describedby')).toBeNull();
   });
 
-  it('editor: Delete disabled with its reason; Edit offered; no Share', async () => {
-    const { del, edit, share } = await controls('editor');
-    expect([del.disabled, edit.disabled, share]).toEqual([true, false, null]);
-    expect(del.getAttribute('title')).toBe(OWNER_ONLY);
-    expect(describedText(del)).toBe(OWNER_ONLY);
+  it('editor: Leave in Delete\'s slot and no Delete; Edit offered; no Share', async () => {
+    const { tile, edit, share } = await controls('editor');
+    expectLeaveInSlot(tile, 'Alpha');
+    expect([edit.disabled, share]).toEqual([false, null]);
   });
 
-  it('viewer: Delete and Edit disabled, each with its reason; no Share', async () => {
-    const { del, edit, share } = await controls('viewer');
-    expect([del.disabled, edit.disabled, share]).toEqual([true, true, null]);
-    expect(describedText(del)).toBe(OWNER_ONLY);
+  it('viewer: Leave in Delete\'s slot and no Delete; Edit disabled with its reason; no Share', async () => {
+    const { tile, edit, share } = await controls('viewer');
+    expectLeaveInSlot(tile, 'Alpha');
+    expect([edit.disabled, share]).toEqual([true, null]);
     expect(edit.getAttribute('title')).toBe(VIEW_ONLY);
     expect(describedText(edit)).toBe(VIEW_ONLY);
   });
 
-  it('the role is the members map\'s, not the owner field\'s: no owner field, a viewer entry, a viewer\'s tile', async () => {
+  it('the role is the members map\'s, not the owner field\'s: no owner field, a viewer entry, a viewer\'s tile, with Leave', async () => {
     const p = makeProject({ id: 'p1', name: 'Alpha', members: { me: 'viewer' } });
     p._owner = null;
-    cloudAs('me', [p]);
-    renderPage();
-    const tile = req((await screen.findAllByRole('listitem'))[0], 'tile');
-    expect((within(tile).getByRole('button', { name: 'Delete Alpha' }) as HTMLButtonElement).disabled).toBe(true);
+    const tile = await tileFor(p);
+    // A held product (owner field null): isShared is false, so no "Shared" badge, but the person is a member and not the owner.
+    expectLeaveInSlot(tile, 'Alpha');
     expect((within(tile).getByRole('button', { name: 'Edit Alpha' }) as HTMLButtonElement).disabled).toBe(true);
     expect(within(tile).queryByRole('button', { name: 'Share Alpha' })).toBeNull();
   });
 
-  it('a role the members map does not give: fails closed, as a viewer', async () => {
-    const { del, edit, share } = await controls('none');
-    expect([del.disabled, edit.disabled, share]).toEqual([true, true, null]);
+  it('the role \'owner\' without the owner field: Leave, not a Delete the server refuses (5b)', async () => {
+    const tile = await tileFor(makeProject({ id: 'p1', name: 'Alpha', owner: 'boss', members: { boss: 'owner', me: 'owner' } }));
+    expectLeaveInSlot(tile, 'Alpha');
   });
 
-  it('local mode: the owner of every project, and no Share', async () => {
-    const [tile] = await showProjects([makeProject({ id: 'p1', name: 'Alpha' })]);
+  it('a role the members map does not give: fails closed, as a viewer, with the disabled Delete and no Leave', async () => {
+    const { del, leave, edit, share } = await controls('none');
+    expect([req(del, 'Delete').disabled, edit.disabled, share, leave]).toEqual([true, true, null, null]);
+    expect(req(del, 'Delete').getAttribute('title')).toBe(OWNER_ONLY);
+    expect(describedText(req(del, 'Delete'))).toBe(OWNER_ONLY);
+  });
+
+  it('local mode: the owner of every project, Delete in its slot, no Leave and no Share', async () => {
+    const [tile] = await showProjects([makeProject({ id: 'p1', name: 'Alpha', owner: 'boss', members: { me: 'editor' } })]);
     const t = req(tile, 'tile');
-    expect((within(t).getByRole('button', { name: 'Delete Alpha' }) as HTMLButtonElement).disabled).toBe(false);
+    const del = within(t).getByRole('button', { name: 'Delete Alpha' }) as HTMLButtonElement;
+    expect(del.disabled).toBe(false);
+    expect(slotButtons(t)).toEqual([del]);
+    expect(within(t).queryByRole('button', { name: 'Leave Alpha' })).toBeNull();
     expect((within(t).getByRole('button', { name: 'Edit Alpha' }) as HTMLButtonElement).disabled).toBe(false);
     expect(within(t).queryByRole('button', { name: 'Share Alpha' })).toBeNull();
+  });
+
+  it('Leave\'s glyph: the suite\'s door and arrow, three elements, at Delete\'s size and stroke', async () => {
+    const { leave } = await controls('editor');
+    const svg = req(req(leave, 'Leave').querySelector('svg'), 'svg');
+    expect([svg.getAttribute('viewBox'), svg.getAttribute('fill'), svg.getAttribute('stroke'), svg.getAttribute('stroke-width'),
+      svg.getAttribute('stroke-linecap'), svg.getAttribute('stroke-linejoin'), svg.getAttribute('width'), svg.getAttribute('aria-hidden')])
+      .toEqual(['0 0 24 24', 'none', 'currentColor', '2.25', 'round', 'round', '18', 'true']);
+    expect(Array.from(svg.children).map(el => el.outerHTML)).toEqual([
+      '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>',
+      '<polyline points="16 17 21 12 16 7"></polyline>',
+      '<line x1="21" y1="12" x2="9" y2="12"></line>',
+    ]);
+    // Grey at rest and red on hover or focus, as Delete: the same classes as Delete's button.
+    cleanup();
+    const owner = await controls('owner');
+    expect(req(leave, 'Leave').getAttribute('class')).toBe(req(owner.del, 'Delete').getAttribute('class'));
   });
 
   it('Export and Clone stay offered to a viewer', async () => {

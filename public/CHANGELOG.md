@@ -1,5 +1,12 @@
 # Changelog
 
+## Version 0.60.4 (2026-12-05)
+
+### Changed
+
+- **Leave is now on the product's tile, where Delete is for its owner.** On Products, a product someone shared with you shows **Leave** (a door with an arrow going out) in the place where its owner sees Delete. It replaces the greyed-out Delete you saw there before. It asks you to confirm in the same words as Leave product in Product Settings → Sharing, and once you have left, Products says "You left “‹name›”." and no longer lists it. If leaving does not go through, Products says so and why, for example "You couldn’t leave “‹name›”: the server could not be reached. Nothing was changed.", and the product stays.
+- Leave product in Product Settings → Sharing is still there. The owner, and everyone in local mode, still see Delete on the tile, as before.
+
 ## Version 0.60.3 (2026-12-05)
 
 ### Added

@@ -4,7 +4,7 @@
 
 import { useRef } from 'react';
 import type React from 'react';
-import { DragHandle, PencilIconButton, TrashIconButton, ExportIconButton, CloneIconButton, ShareIconButton, ArchiveIconButton } from './IconButtons';
+import { DragHandle, LeaveIconButton, PencilIconButton, TrashIconButton, ExportIconButton, CloneIconButton, ShareIconButton, ArchiveIconButton } from './IconButtons';
 import {
   ABOVE_OPEN, ACTIONS, BADGE, GRIP, META, META_WARN, NAME, NAME_ARCHIVED, NAME_COLOR, NAME_ROW, OPEN, REVEAL, STAY,
   TILE, TILE_ARCHIVED_BORDER, TILE_BORDER, TILE_DROP, TILE_HOVER,
@@ -14,7 +14,12 @@ import { TileColorButton, TileColorPopover } from './ProjectColorControl';
 import { itemsLine, plansLine, warningLine, type TileFigures } from './tile-meta';
 import type { TileColor } from '../../lib/projectPrefs';
 
-/** Why Delete is disabled for anyone but the owner (SPERT Forecaster's `OWNER_ONLY_DELETE_REASON`). */
+/**
+ * Why Delete is disabled for anyone but the owner (SPERT Forecaster's `OWNER_ONLY_DELETE_REASON`).
+ * Since v0.60.4 a member who is not the owner gets Leave in Delete's place, so this shows only on a
+ * cloud tile the person is not a member of, which the list (a memberships query) never returns: a
+ * fallback, kept so such a tile still fails closed.
+ */
 export const OWNER_ONLY_DELETE_REASON =
   "Only the owner can delete it. To remove it from your list, ask the owner to stop sharing it with you.";
 /** Why Edit is disabled for a viewer, or an access this page cannot name (Forecaster's `VIEW_ONLY_REASON`). */
@@ -32,6 +37,13 @@ interface ProjectTileProps {
   isShared: boolean;
   canEdit: boolean;
   canDelete: boolean;
+  /**
+   * A member who is not the owner (v0.60.4, A-01): Leave in Delete's place, never both. The page
+   * decides it from the `owner` field and the members map, never the role.
+   */
+  canLeave: boolean;
+  /** This tile's Leave is in flight: its Leave is off until it settles. */
+  leaving: boolean;
   showShare: boolean;
   isDragged: boolean;
   isDropTarget: boolean;
@@ -55,6 +67,7 @@ interface ProjectTileProps {
   onEdit: () => void;
   onClone: () => void;
   onDelete: () => void;
+  onLeave: () => void;
   onGripDragStart: (e: React.DragEvent) => void;
   onDragEnd: () => void;
   onDragOver: (e: React.DragEvent) => void;
@@ -64,7 +77,7 @@ interface ProjectTileProps {
 
 /**
  * One project's tile (v0.55.0, GanttApp's and Forecaster's anatomy): the grip, the name, the
- * "Shared" and "Archived" badges and Delete in the first row; Story Map's figures on two or three
+ * "Shared" and "Archived" badges and Delete (Leave for a member who is not the owner, v0.60.4) in the first row; Story Map's figures on two or three
  * lines; then the revealed row, Share (cloud owner) · Export · Edit · Clone · Archive · Tile color
  * (v0.56.0, every role: they change only this person's settings). An archived tile has half the
  * tint, a dashed border, a grey name, and Unarchive in a group that is always shown.
@@ -74,9 +87,9 @@ interface ProjectTileProps {
  * and open the project, Delete's included, and no jsdom test could see it.
  */
 export default function ProjectTile({
-  project: p, idBase, isShared, canEdit, canDelete, showShare, isDragged, isDropTarget,
+  project: p, idBase, isShared, canEdit, canDelete, canLeave, leaving, showShare, isDragged, isDropTarget,
   color, archived, colorOpen, onColorOpenChange, onPickColor, onArchive, onUnarchive, prefsDisabledReason, dragDisabledReason,
-  onOpen, onShare, onExport, onEdit, onClone, onDelete,
+  onOpen, onShare, onExport, onEdit, onClone, onDelete, onLeave,
   onGripDragStart, onDragEnd, onDragOver, onDragLeave, onDrop,
 }: ProjectTileProps) {
   const colorButtonRef = useRef<HTMLButtonElement>(null);
@@ -129,16 +142,10 @@ export default function ProjectTile({
         </h3>
         {isShared && <span className={BADGE}>Shared</span>}
         {archived && <span className={BADGE}>Archived</span>}
-        <span className={`${ABOVE_OPEN} inline-flex flex-none`}>
-          {!canDelete && <span id={deleteReasonId} className="sr-only">{OWNER_ONLY_DELETE_REASON}</span>}
-          <TrashIconButton
-            onClick={onDelete}
-            ariaLabel={`Delete ${p.name}`}
-            title={canDelete ? 'Delete product' : OWNER_ONLY_DELETE_REASON}
-            disabled={!canDelete}
-            describedBy={canDelete ? undefined : deleteReasonId}
-          />
-        </span>
+        <DeleteSlot
+          name={p.name} canDelete={canDelete} canLeave={canLeave} leaving={leaving}
+          onDelete={onDelete} onLeave={onLeave} reasonId={deleteReasonId}
+        />
       </div>
       {lines.map((line, n) => (
         <p key={n} id={lineIds[n]} className={META}>{line}</p>
@@ -184,6 +191,34 @@ export default function ProjectTile({
         )}
       </div>
     </li>
+  );
+}
+
+/**
+ * Delete's slot, at the end of the name row (v0.60.4): Leave for a member who is not the owner,
+ * Delete for everyone else, never both. Delete is off, with its reason, for anyone the page does
+ * not call the owner.
+ */
+function DeleteSlot({ name, canDelete, canLeave, leaving, onDelete, onLeave, reasonId }: {
+  name: string; canDelete: boolean; canLeave: boolean; leaving: boolean; onDelete: () => void; onLeave: () => void; reasonId: string;
+}) {
+  return (
+    <span className={`${ABOVE_OPEN} inline-flex flex-none`}>
+      {canLeave ? (
+        <LeaveIconButton onClick={onLeave} ariaLabel={`Leave ${name}`} title="Leave product" disabled={leaving} />
+      ) : (
+        <>
+          {!canDelete && <span id={reasonId} className="sr-only">{OWNER_ONLY_DELETE_REASON}</span>}
+          <TrashIconButton
+            onClick={onDelete}
+            ariaLabel={`Delete ${name}`}
+            title={canDelete ? 'Delete product' : OWNER_ONLY_DELETE_REASON}
+            disabled={!canDelete}
+            describedBy={canDelete ? undefined : reasonId}
+          />
+        </>
+      )}
+    </span>
   );
 }
 

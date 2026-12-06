@@ -11,7 +11,7 @@
 // project's name, compared as text: a selector built from a name would throw on a `"` and find
 // nothing for a `\`.
 
-export type TileControl = 'open' | 'edit' | 'delete';
+export type TileControl = 'open' | 'edit' | 'delete' | 'leave';
 
 /**
  * The open button's two names (v0.56.0, Forecaster's `OPEN_PREFIXES`): "Open Structure for X" and,
@@ -19,7 +19,7 @@ export type TileControl = 'open' | 'edit' | 'delete';
  * tile, so it is found before an Unarchive button whatever the product's name.
  */
 const OPEN_PREFIXES = ['Open Structure for ', 'Unarchive and open Structure for '];
-const PREFIX: Record<Exclude<TileControl, 'open'>, string> = { edit: 'Edit ', delete: 'Delete ' };
+const PREFIX: Record<Exclude<TileControl, 'open'>, string> = { edit: 'Edit ', delete: 'Delete ', leave: 'Leave ' };
 
 const labelOf = (el: Element) => el.getAttribute('aria-label') ?? '';
 
