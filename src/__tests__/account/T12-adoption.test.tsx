@@ -218,9 +218,14 @@ describe('T12: recognising what is already in the account (rungs (a)–(c), R2, 
       const d = h.fs.docs.get(path) as Record<string, unknown>;
       h.fs.seed(path, { ...d, members: { ...(d.members as object), [V.uid]: 'editor' } });
     }
+    // One copy only, so its origin pair is not shared by another browser item and the origin rung (c) could decide:
+    // it must not, for rows V does not own.
+    localStorage.removeItem('rp:local:product_f3000000-0000-4000-8000-000000000003');
+    localStorage.setItem('rp:local:products_index', JSON.stringify(
+      JSON.parse(localStorage.getItem('rp:local:products_index') ?? '[]').filter((e: { id: string }) => e.id.endsWith('01'))));
     await signInInteractive(h, V);
     expect(records(V.uid)).toEqual([]);
-    expect(candidatesLine()).toContain("This browser has 2 products that aren't in your account.");
+    expect(candidatesLine()).toContain("This browser has 1 product that isn't in your account.");
   });
 
   it("a row V owns that carries U's upload entry (planted) is not V's upload: nothing recognised for V", async () => {

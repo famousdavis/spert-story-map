@@ -124,7 +124,6 @@ describe('T6: started by the app (§8.2) and the Terms check (K6, O8)', () => {
 describe('T6: a change of person (§6.2)', () => {
   it("no notice; B signed in with the hint and B's acceptance (B's write pending); A's unsent edit held for A only, never sent as B", async () => {
     await signedIn(A);
-    sessionStorage.setItem(INVITE_KEY, 'tok-ana');
     // A edits the shared product; the save is still waiting out its debounce when B arrives.
     await loadPage(h, '/product/acct-a/settings');
     await report(h, A);
@@ -136,6 +135,7 @@ describe('T6: a change of person (§6.2)', () => {
     h.fs.docs.delete(`users/${B.uid}`);
     h.refuseWrites = path => (path === `users/${B.uid}` ? 'hang' : null);
     h.callableGate = new Promise(() => {}); // B's invitation claim is still on its way: only the account drops A's token
+    sessionStorage.setItem(INVITE_KEY, 'tok-ana'); // A's invitation link, still in this tab
     h.fs.writeLog.length = 0;
     await report(h, B);
 
