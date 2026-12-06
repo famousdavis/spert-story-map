@@ -41,6 +41,8 @@ import { readTosAcceptance, writeTosAcceptanceOrThrow } from '../../lib/tosHelpe
 import { endAiSessionForSignOut } from '../../lib/aiSessionTeardown';
 import { writeSessionRecord } from '../../lib/aiSessionRecords';
 import { flush, reset } from '../../account/writeRegistry';
+// Loaded with the file, BEFORE any replace: a module that kept the instance it saw at load would use a terminated one.
+import { useAiConnectivity } from '../../hooks/useAiConnectivity';
 import type { Product } from '../../types';
 import {
   freshBrowser, loadPage, makeUser, pressSignOut, renameOpenProduct, report, seedAcceptanceRecord, seedAccountProduct,
@@ -128,7 +130,6 @@ describe("Connect AI's browser writes after a replace (R4)", () => {
     const current = getDb() as unknown as Instance;
     h.uses.length = 0;
     h.callables.length = 0;
-    const { useAiConnectivity } = await import('../../hooks/useAiConnectivity');
     const p = product('p-ai');
     const { result, unmount } = renderHook(() => useAiConnectivity(p, () => {}));
     let ok = false;
