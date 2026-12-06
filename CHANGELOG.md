@@ -1,5 +1,11 @@
 # Changelog
 
+## Version 0.61.0 (2026-12-05)
+
+### Added
+
+- **Counts page visits with Vercel Web Analytics, as Privacy Policy 1.5 §2.8 describes.** Page addresses are sent without their query string or project identifiers; no cookies. A product's pages are counted as, for example, `/product/[id]/storymap`, so the totals show which pages are opened, never which product. An address the app does not recognise is counted with every part of it replaced the same way.
+
 ## Version 0.60.4 (2026-12-05)
 
 ### Changed

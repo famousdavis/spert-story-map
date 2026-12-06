@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import './index.css'
 import App from './App'
+import SiteAnalytics from './components/SiteAnalytics'
 import { AuthProvider } from './lib/AuthProvider'
 import { StorageProvider } from './lib/StorageProvider'
 import { runLegacyMigration } from './lib/migrateLegacyKeys'
@@ -28,6 +29,7 @@ initValidatorObserver();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <SiteAnalytics />
     <BrowserRouter>
       <AuthProvider>
         <StorageProvider>
