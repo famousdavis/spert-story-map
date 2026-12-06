@@ -12,6 +12,7 @@ import { AuthProvider } from './lib/AuthProvider'
 import { StorageProvider } from './lib/StorageProvider'
 import { runLegacyMigration } from './lib/migrateLegacyKeys'
 import { initValidatorObserver } from './lib/validatorObserver'
+import { runBootPhase } from './account/boot'
 
 // Top-level await: migrate legacy localStorage keys (rp_* → rp:local:*)
 // BEFORE React mounts. The first read inside StorageProvider's effect
@@ -20,6 +21,10 @@ import { initValidatorObserver } from './lib/validatorObserver'
 // target=ES2020; Vite bundles with esbuild which supports TLA at the
 // entry point.
 await runLegacyMigration();
+
+// ACCT26 (v0.62.0): the account contract's boot phase, once per browser and before the first render. It records what
+// v0.61.0's keys say (old mode, the sign-in hint, a Terms check to verify once) and never throws.
+runBootPhase();
 
 // Brief 10 §3f: read the observer flag ONCE, here, before React mounts. It must be
 // read before StorageProvider's effect binds the uid namespace (StorageProvider.tsx:60),

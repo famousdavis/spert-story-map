@@ -23,6 +23,7 @@ import { db } from './firebase';
 import type { Firestore } from 'firebase/firestore';
 import { migrateToV2 } from './storage';
 import { sanitizeForFirestore } from './firestoreUtils';
+import { stripTransient } from './productStrip';
 import { projectsMembersQuery } from './projectsMembersQuery';
 import { addEntry, applyEntries, buildMaskedWrite, type PrefEntry } from './prefEntries';
 import { callRevokeInvite, callResendInvite } from './callables';
@@ -442,31 +443,16 @@ export function createFirestoreDriver(uid: string): StorageDriver {
       productPending = null;
       try {
         const ref = doc(requireDb(), PROJECTS_COL, product.id);
-        const {
-          id: _id,
-          // Cloud-only / export-only fields that must never be written at create.
-          // _owner/_members are in-memory ALIASES re-attached on read (loadProduct,
-          // loadProductIndex, onProductChange). A cloud-mode Duplicate spreads the
-          // loaded product wholesale (storage.ts duplicateProduct), so before this
-          // strip every cloud Duplicate persisted both — which also made the new
-          // document permanently un-replaceable by import, since an unmerged
-          // replace omitting a stored key is a REMOVAL and `allow update`'s
-          // hasOnly() denies it (deleteField() is denied too, so the client could
-          // not clean up after itself). replaceProduct carries them forward.
-          _owner: _o, _members: _m,
-          // Export-time attribution, injected by exportProduct. Never Firestore's.
-          _storageRef: _sr, _exportedBy: _eb, _exportedById: _ebi,
-          ...rest
-        } = product;
-        const data = sanitizeForFirestore(rest);
-        // ⚠️ These five, and ONLY these five. This is NOT doSaveProduct's strip:
-        // that one additionally removes `owner`, `members` and `_changeLog`, and
-        // all three MUST survive here. `owner`/`members` are set below and are
-        // what `allow create` binds against; `_changeLog` is written for real at
-        // create, and resetChangeLogBaseline() below then records those entries as
-        // already-on-server — so stripping it would drop the create-time
-        // provenance entry from the document AND stop arrayUnion ever re-sending
-        // it, with no test in this repo able to see the loss.
+        // stripTransient (productStrip.ts) removes `id`, the in-memory `_owner`/`_members` aliases (re-attached on
+        // read; a cloud-mode Duplicate spreads the loaded product wholesale, so before v0.53.7 every cloud Duplicate
+        // persisted both, which made the new document permanently un-replaceable by import, since an unmerged
+        // replace omitting a stored key is a REMOVAL and `allow update`'s hasOnly() denies it), the three
+        // export-time attribution fields, and any carried `owner`/`members`, which are set below.
+        // ⚠️ It does NOT remove `_changeLog`, and must not: that is doSaveProduct's strip, not this one. `_changeLog`
+        // is written for real at create, and resetChangeLogBaseline() below then records those entries as
+        // already-on-server, so stripping it would drop the create-time provenance entry from the document AND stop
+        // arrayUnion ever re-sending it, with no test in this repo able to see the loss.
+        const data = sanitizeForFirestore(stripTransient(product));
         await setDoc(ref, {
           ...data,
           owner: uid,

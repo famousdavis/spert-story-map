@@ -143,7 +143,8 @@ const _productFieldsGuard: FieldsOf<
   _originRef: '_originRef', _changeLog: '_changeLog', _storageRef: '_storageRef',
   _exportedBy: '_exportedBy', _exportedById: '_exportedById',
 };
-const KNOWN_PRODUCT_FIELDS = new Set<string>(PRODUCT_FIELDS);
+/** The top-level fields an import keeps. Exported for the account move's field rule (`productStrip.ts`). */
+export const KNOWN_PRODUCT_FIELDS: ReadonlySet<string> = new Set<string>(PRODUCT_FIELDS);
 
 const THEME_FIELDS = ['id', 'name', 'description', 'order', 'color', 'backboneItems'] as const;
 const _themeFieldsGuard: FieldsOf<Theme, (typeof THEME_FIELDS)[number]> = {
