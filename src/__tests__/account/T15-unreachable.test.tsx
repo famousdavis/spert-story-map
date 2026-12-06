@@ -76,12 +76,14 @@ describe('T15: the account cannot be reached', () => {
 
   it('K7: the first load read; a LATER list load that fails shows the error too, never a cached or empty list', async () => {
     seedAdopted();
+    seedBrowserProduct('b1', 'B1 browser');
     seedAccountProduct(h, 'acct-1', 'A1 account', U.uid);
     await seedAcceptanceRecord(h, U.uid);
     await seedSession();
     sessionHeldBy(h, U);
     await loadPage(h);
     expect(tileNames()).toEqual(['A1 account']);
+    expect(document.querySelector('[data-account-notice="candidates"]')).not.toBeNull(); // control: shown while reachable
     h.fs.setOffline(true);
     await act(async () => { window.dispatchEvent(new Event('spert:models-changed')); });
     await settle(h);

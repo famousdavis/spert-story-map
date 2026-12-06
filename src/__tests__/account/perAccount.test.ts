@@ -78,6 +78,41 @@ describe('recognition writes kept records for this uid only', () => {
   });
 });
 
+describe('L-02: a kept held copy and a kept unsent copy are not listed until edited (K4)', () => {
+  it('held (rp:{uid}) and unsent alike: a kept record at the current fingerprint hides it; an edit brings it back', async () => {
+    seed('F5');
+    const heldId = 'f5000000-0000-4000-8000-000000000001';
+    const unsentId = holdUnsent(U, { id: 'acc-9', name: 'Changes', _owner: U, updatedAt: '2026-11-30T00:00:00.000Z' } as unknown as Product) ?? '';
+    const held = readItem(U, 'held', heldId);
+    const unsent = readItem(U, 'unsent', unsentId);
+    putRecord(U, 'held', heldId, { accountId: 'acct-h', at: 1, fp: held?.fp ?? '', state: 'kept', name: 'U Alpha' });
+    putRecord(U, 'unsent', unsentId, { accountId: 'acct-u', at: 1, fp: unsent?.fp ?? '', state: 'kept', name: 'Changes' });
+    const before = listed(await runPerAccountPhase(input()));
+    expect(before).not.toContain(`held:${heldId}`);
+    expect(before).not.toContain(`unsent:${unsentId}`);
+    expect(before).toContain('held:f5000000-0000-4000-8000-000000000003'); // control: the other held product is listed
+
+    const hk = `rp:${U}:product_${heldId}`;
+    localStorage.setItem(hk, JSON.stringify({ ...JSON.parse(localStorage.getItem(hk) ?? '{}'), name: 'Edited', updatedAt: '2026-12-01T00:00:00.000Z' }));
+    const uk = `spert_acct:unsent:${U}:${unsentId}`;
+    const rec = JSON.parse(localStorage.getItem(uk) ?? '{}');
+    localStorage.setItem(uk, JSON.stringify({ ...rec, product: { ...rec.product, name: 'Changes, edited', updatedAt: '2026-12-01T00:00:00.000Z' } }));
+    const after = listed(await runPerAccountPhase(input()));
+    expect(after).toContain(`held:${heldId}`);
+    expect(after).toContain(`unsent:${unsentId}`);
+  });
+
+  it('a pending record of this uid on a held or unsent item hides it too', async () => {
+    seed('F5');
+    const heldId = 'f5000000-0000-4000-8000-000000000001';
+    const unsentId = holdUnsent(U, { id: 'acc-9', name: 'Changes', _owner: U } as unknown as Product) ?? '';
+    putRecord(U, 'held', heldId, { accountId: 'acct-h', at: 1, fp: 'x', state: 'pending', name: 'U Alpha' });
+    putRecord(U, 'unsent', unsentId, { accountId: 'acct-u', at: 1, fp: 'y', state: 'moved', name: 'Changes' });
+    const r = listed(await runPerAccountPhase(input()));
+    expect(r).not.toContain(`held:${heldId}`);
+  });
+});
+
 describe('candidates from all three sources (K4)', () => {
   it('F7: an rp:local product and a held one; held is marked; F5 adds an unsent change', async () => {
     seed('F7');

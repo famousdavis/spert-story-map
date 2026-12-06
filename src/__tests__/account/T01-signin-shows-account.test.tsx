@@ -52,6 +52,19 @@ describe('T1: signing in shows the account', () => {
     expect(tileNames()).toEqual(['B1 browser']);
   });
 
+  it('C-22: one server read of the list at the settle feeds both the list and the per-account phase', async () => {
+    seedAdopted();
+    seedBrowserProduct('b1', 'B1 browser');
+    seedAccountProduct(h, 'a1', 'A1 account', U.uid);
+    await seedAcceptanceRecord(h, U.uid);
+    await loadPage(h);
+    h.uses.length = 0;
+    await signInInteractive(h, U);
+    expect(tileNames()).toEqual(['A1 account']);
+    expect(document.querySelector('[data-account-notice="candidates"]')).not.toBeNull(); // the phase ran
+    expect(h.uses.filter(u => u.call === 'collection' && u.path === 'spertstorymap_projects')).toHaveLength(1);
+  });
+
   it('a stored v0.61.0 mode of "local" does not keep a signed-in person on the browser list', async () => {
     seedAdopted();
     localStorage.setItem('spert-storage-mode', 'local');

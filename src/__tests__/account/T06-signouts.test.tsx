@@ -129,9 +129,13 @@ describe('T6: a change of person (§6.2)', () => {
     await loadPage(h, '/product/acct-a/settings');
     await report(h, A);
     await renameOpenProduct(h, 'Ana product, edited by Ana', false);
-    // B signed in in another tab, which cached B's acceptance and left B's record write pending.
+    // B signed in in another tab, which cached B's acceptance and left B's record write pending: B has no record
+    // yet, and the write does not land here either (the one state in which running step 4 would show).
     const v = await tosVersion();
     localStorage.setItem(TOS_PENDING_KEY, JSON.stringify({ uid: B.uid, version: v }));
+    h.fs.docs.delete(`users/${B.uid}`);
+    h.refuseWrites = path => (path === `users/${B.uid}` ? 'hang' : null);
+    h.callableGate = new Promise(() => {}); // B's invitation claim is still on its way: only the account drops A's token
     h.fs.writeLog.length = 0;
     await report(h, B);
 

@@ -104,5 +104,7 @@ describe('T8: without the hint', () => {
     expect(JSON.parse(localStorage.getItem('rp:local:product_b1') ?? '{}').name).toBe('B1 renamed before the late settle');
     expect(page.path()).toBe('/');
     expect(tileNames()).toEqual(['A1 account']);
+    // §6.2 left the browser product BEFORE the account's driver arrived: the account was never asked for it.
+    expect(h.uses.filter(u => u.path === 'spertstorymap_projects/b1')).toEqual([]);
   });
 });

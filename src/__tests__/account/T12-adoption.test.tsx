@@ -213,9 +213,26 @@ describe('T12: recognising what is already in the account (rungs (a)–(c), R2, 
     expect(candidatesLine()).toBeNull();
     expect(localStorage.getItem(MODE_KEY)).toBe('cloud'); // R6
     await pressSignOut(h);
+    // V is an editor of both rows U's upload made, so V's list holds them: they are still U's uploads, not V's.
+    for (const path of Object.keys(fixture('F3').account ?? {}).filter(p => p.startsWith('spertstorymap_projects/'))) {
+      const d = h.fs.docs.get(path) as Record<string, unknown>;
+      h.fs.seed(path, { ...d, members: { ...(d.members as object), [V.uid]: 'editor' } });
+    }
     await signInInteractive(h, V);
     expect(records(V.uid)).toEqual([]);
     expect(candidatesLine()).toContain("This browser has 2 products that aren't in your account.");
+  });
+
+  it("a row V owns that carries U's upload entry (planted) is not V's upload: nothing recognised for V", async () => {
+    seedFixture('F3');
+    const [path, data] = Object.entries(fixture('F3').account ?? {}).find(([p]) => p.startsWith('spertstorymap_projects/')) ?? ['', {}];
+    h.fs.docs.delete(path);
+    h.fs.seed('spertstorymap_projects/v-owned', { ...data, owner: V.uid, members: { [V.uid]: 'owner' } });
+    await seedAcceptanceRecord(h, V.uid);
+    localStorage.removeItem('spert_tos_accepted_version');
+    await loadPage(h);
+    await signInInteractive(h, V);
+    expect(records(V.uid)).toEqual([]);
   });
 
   it('F13 (shared with U, imported back, same id) and F13b (owned twin): recognised by rung (a), kept for U', async () => {

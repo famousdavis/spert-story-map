@@ -68,6 +68,12 @@ describe('T7: the chip', () => {
     expect(chip().textContent).toBe('RRem');
     expect(chip().getAttribute('aria-haspopup')).toBe('dialog');
     expect(page.path()).toBe('/about');
+    // Signed in, a click opens the Account dialog and stays on the page.
+    await act(async () => { fireEvent.click(within(accountDialog() as HTMLElement).getByRole('button', { name: 'Close' })); });
+    await openAccountDialog(h);
+    expect(accountDialog()?.querySelector('h2')?.textContent).toBe('Account');
+    await settle(h);
+    expect(page.path()).toBe('/about');
   });
 
   it('focus is on the dialog title at EVERY opening, at the switch to the signed-in view, and back on the chip at close', async () => {

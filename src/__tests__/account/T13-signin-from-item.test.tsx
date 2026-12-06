@@ -83,6 +83,8 @@ describe('T13: signing in from inside a browser product', () => {
     expect(screen.queryByText(DENIED)).toBeNull();
     expect(page.path()).toBe('/');
     expect(tileNames()).toEqual(['A1 account']);
+    // §6.2 step 3 left the product page BEFORE the account's driver arrived: the account was never asked for B1.
+    expect(h.uses.filter(u => u.path === `${PROJECTS}/b1`)).toEqual([]);
     expect(localStorage.getItem('spert_ai_session:b1')).toBeNull();
     expect(h.callables).toContain('teardownAiSession');
     expect(accountDialog()?.textContent ?? '').not.toContain('Signing in');
