@@ -4,15 +4,17 @@
 
 // @vitest-environment jsdom
 //
-// v0.56.1 (R71): one Local store per browser. Products live in rp:local signed in or not, sign-out
-// deletes none of them, and a signed-in person's products kept by an earlier version in rp:{uid} are
-// folded into rp:local at sign-in. The real App, AuthProvider, StorageProvider, signOutCleanup and
-// local driver; only Firebase is replaced (fixtures/termsSignOutFirebase.ts). Each test is a fresh page.
+// This browser's own products under the account contract (v0.62.0; was R71's "one Local store per
+// browser", v0.56.1). Signed out, the app shows this browser's products (rp:local); signed in, the
+// account's; signing in and out never changes this browser's products or settings (I4), and a
+// signed-in person's products an earlier version kept in rp:{uid} are held for that account: never
+// shown signed out (I2) and never moved by sign-in (the fold is gone, D18.2). The real App,
+// AuthProvider, StorageProvider, AccountProvider and local driver; only Firebase is replaced
+// (fixtures/termsSignOutFirebase.ts). Each test is a fresh page.
 
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import type { FirebaseStub } from './fixtures/termsSignOutFirebase';
-import type { Product, StorageDriver } from '../types';
 
 const S = vi.hoisted(() => ({}) as FirebaseStub);
 vi.mock('firebase/auth', async () => (await import('./fixtures/termsSignOutFirebase')).authModule(S));
@@ -21,13 +23,10 @@ vi.mock('../lib/firebase', async () => (await import('./fixtures/termsSignOutFir
 vi.mock('../lib/callables', async () => (await import('./fixtures/termsSignOutFirebase')).callablesModule);
 
 import { resetStub, emit } from './fixtures/termsSignOutFirebase';
-import { OLD_EDITION, fresh, keepIn, load, names, settle, until, user, warmUp } from './fixtures/termsSignOutPage';
+import { fresh, keepIn, load, names, settle, until, user, warmUp } from './fixtures/termsSignOutPage';
 import { TOS_VERSION } from '../lib/tosConstants';
 
-const MOVED_ONE = 'One product you made while signed in was moved into this browser’s Local storage. Anyone who uses this browser can now see it.';
-const STOPPED = 'Some products could not be moved because this browser’s storage is full. They are kept, but not shown, until there is room: delete products you no longer need, then reload the page.';
-const UNREADABLE_ONE = 'One product could not be read, so it was set aside in this browser’s storage, unchanged, and is not shown.';
-const LOCAL_LINE = 'Products on this page are kept in this browser, not in your cloud account. Anyone who uses this browser can see them.';
+const HINT = 'spert_acct:hint';
 
 beforeAll(warmUp, 60_000);
 beforeEach(() => {
@@ -35,202 +34,100 @@ beforeEach(() => {
   vi.resetModules();
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(console, 'info').mockImplementation(() => {});
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
-
-async function listed(page: { driver: () => StorageDriver | null }): Promise<string[]> {
-  const d = page.driver();
-  if (!d) throw new Error('no driver');
-  return (await d.loadProductIndex()).map(p => p.name).sort();
-}
 
 async function signOutByButton(): Promise<void> {
   fireEvent.click(screen.getByRole('button', { name: /Signed in as/ }));
   fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
   await settle(S);
+  await until(() => S.current === null, 'the sign-out');
 }
 
-const prefsOf = (ns: string) => JSON.parse(localStorage.getItem(`rp:${ns}:preferences`) ?? 'null') as Record<string, unknown> | null;
-
-describe('one Local store per browser', { timeout: 20_000 }, () => {
-  it('the must-find: signed in with Local, create, Sign out, sign in again: it is there, and signed out too', async () => {
+describe('this browser\'s products and the account (I2, I4)', { timeout: 20_000 }, () => {
+  it('signed out shows this browser\'s products; signed in, the account\'s; signed out again, this browser\'s, unchanged', async () => {
     fresh('local', TOS_VERSION);
-    S.record = TOS_VERSION;
-    S.current = user('u1');
-    const page = await load(S);
-    await settle(S);
+    await keepIn('local', 'Mine here');
     const { createNewProduct } = await import('../lib/storage');
-    await page.driver()?.createProduct(createNewProduct('Mine'));
-    expect(await listed(page)).toEqual(['Mine']);
+    S.cloud = [{ ...createNewProduct('In the account'), owner: 'u1', members: { u1: 'owner' } }];
+    S.record = TOS_VERSION;
+    await load(S);
+    await settle(S);
+    await until(() => screen.queryByText('Mine here') !== null, 'the browser list');
+
+    await act(async () => { emit(S, user('u1')); });
+    await settle(S);
+    await until(() => screen.queryByText('In the account') !== null, 'the account list');
+    expect(screen.queryByText('Mine here')).toBeNull();
 
     await signOutByButton();
-    expect(S.current).toBeNull();
-    const signedOut = await listed(page);
-    emit(S, user('u1'));
-    await settle(S);
-    expect({ signedOut, again: await listed(page) }).toEqual({ signedOut: ['Mine'], again: ['Mine'] });
+    await until(() => screen.queryByText('Mine here') !== null, 'the browser list again');
+    expect(screen.queryByText('In the account')).toBeNull();
+    expect(names('local')).toEqual(['Mine here']);
   });
 
-  it('Sign out keeps an edit still waiting to be saved, removes only the export name and identifier from storage, and keeps the rest', async () => {
+  it('a product made signed in goes to the account, never to this browser\'s store (§3.1)', async () => {
     fresh('local', TOS_VERSION);
-    localStorage.setItem('rp:u2:preferences', JSON.stringify({ exportName: 'Ben', exportId: 'B-1', projectOrder: ['x'], suppressLocalStorageWarning: true }));
-    localStorage.setItem('rp:local:preferences', JSON.stringify({ exportName: 'Signed-out Ana', exportId: 'A-1' }));
-    const other = await keepIn('u-other', 'Someone else’s');
+    localStorage.setItem(HINT, '1');
     S.record = TOS_VERSION;
     S.current = user('u2');
     const page = await load(S);
     await settle(S);
-    const driver = page.driver();
-    if (!driver) throw new Error('no driver');
+    await until(() => page.driver()?.mode === 'cloud', 'the account driver');
     const { createNewProduct } = await import('../lib/storage');
-    const p = createNewProduct('Mine');
-    await driver.createProduct(p);
-    fireEvent.click(screen.getByRole('button', { name: /Signed in as/ }));
-    const out = await screen.findByRole('button', { name: 'Sign out' });
-
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); // hold the 200 ms save: only the sign-out can write it
-    await driver.saveProduct({ ...p, description: 'typed just before Sign out' });
-    fireEvent.click(out);
-    await settle(S);
-
-    const stored = JSON.parse(localStorage.getItem(`rp:local:product_${p.id}`) ?? 'null') as Product | null;
-    expect(stored?.description).toBe('typed just before Sign out');
-    // Read from storage itself, not only through loadPreferences(), which lays pending entries on top.
-    expect(prefsOf('u2')).toEqual({ projectOrder: ['x'], suppressLocalStorageWarning: true });
-    const { loadPreferences } = await import('../lib/storage');
-    expect(loadPreferences('u2')).toEqual({ projectOrder: ['x'], suppressLocalStorageWarning: true });
-    expect(prefsOf('local')).toEqual({ exportName: 'Signed-out Ana', exportId: 'A-1' });
-    expect(localStorage.getItem(`rp:u-other:product_${other.id}`)).not.toBeNull();
-  });
-
-  it('an export name still waiting to be saved at Sign out is not written back after the export identity is removed (review -05, K31)', async () => {
-    fresh('local', TOS_VERSION);
-    localStorage.setItem('rp:u11:preferences', JSON.stringify({ projectOrder: ['x'] }));
-    S.record = TOS_VERSION;
-    S.current = user('u11');
-    const page = await load(S);
-    await settle(S);
-    fireEvent.click(screen.getByRole('button', { name: /Signed in as/ }));
-    const out = await screen.findByRole('button', { name: 'Sign out' });
-
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); // hold the 200 ms settings write: only the sign-out can write it
-    await page.driver()?.writePreferences([{ path: ['exportName'], value: 'Typed just before Sign out' }]);
-    expect(prefsOf('u11')).toEqual({ projectOrder: ['x'] }); // pending, not yet stored
-    fireEvent.click(out);
-    await settle(S);
-
-    expect(S.current).toBeNull();
-    expect(prefsOf('u11')).toEqual({ projectOrder: ['x'] });
-    const { loadPreferences } = await import('../lib/storage');
-    expect(loadPreferences('u11')).toEqual({ projectOrder: ['x'] });
-  });
-
-  it('a Terms sign-out does not fold: the person’s rp:{uid} products stay where they were', async () => {
-    fresh('local', OLD_EDITION);
-    const kept = await keepIn('u3', 'Made signed in');
-    S.record = OLD_EDITION;
-    S.current = user('u3');
-    await load(S);
-    await settle(S);
-    expect(S.current).toBeNull();
-    expect(localStorage.getItem(`rp:u3:product_${kept.id}`)).not.toBeNull();
+    await page.driver()?.createProduct(createNewProduct('Made signed in'));
+    expect(S.log.some(e => e.startsWith('setDoc spertstorymap_projects/'))).toBe(true);
     expect(names('local')).toEqual([]);
   });
 
-  it('a signed-in person’s products kept by an earlier version are moved into rp:local at sign-in, with a notice until Dismiss', async () => {
+  it('a signed-in person\'s products an earlier version kept in rp:{uid} stay where they are: never shown signed out, never moved at sign-in', async () => {
     fresh('local', TOS_VERSION);
-    const kept = await keepIn('u4', 'Made signed in');
+    const held = await keepIn('u3', 'Made signed in, v0.55');
     await keepIn('local', 'Signed-out work');
     S.record = TOS_VERSION;
-    S.current = user('u4');
-    const page = await load(S);
-    await settle(S);
-    await until(() => screen.queryByText(MOVED_ONE) !== null, 'the notice');
-    expect(await listed(page)).toEqual(['Made signed in', 'Signed-out work']);
-    expect(localStorage.getItem(`rp:u4:product_${kept.id}`)).toBeNull();
-    expect(localStorage.getItem(`rp:local:product_${kept.id}`)).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
-    expect(screen.queryByText(MOVED_ONE)).toBeNull();
-  });
-
-  it('a product the fold cannot read is reported once: after Dismiss and a reload the notice does not come back', async () => {
-    fresh('local', TOS_VERSION);
-    localStorage.setItem('rp:u10:product_bad', '{not json');
-    S.record = TOS_VERSION;
-    S.current = user('u10');
     await load(S);
     await settle(S);
-    await until(() => screen.queryByText(UNREADABLE_ONE) !== null, 'the notice');
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await until(() => screen.queryByText('Signed-out work') !== null, 'the browser list');
+    expect(screen.queryByText('Made signed in, v0.55')).toBeNull();
 
-    vi.resetModules(); // a reload
-    await load(S);
+    await act(async () => { emit(S, user('u3')); });
     await settle(S);
-    await act(async () => { await new Promise(r => setTimeout(r, 300)); });
-    expect(screen.queryByText(UNREADABLE_ONE)).toBeNull();
-    expect(localStorage.getItem('rp:u10:unreadable_product_bad')).toBe('{not json');
+    expect(localStorage.getItem(`rp:u3:product_${held.id}`)).not.toBeNull();
+    expect(localStorage.getItem(`rp:local:product_${held.id}`)).toBeNull();
+    expect(names('local')).toEqual(['Signed-out work']);
   });
 
-  it('a fold whose write fails: the app still renders, the notice says so, and the product stays in rp:{uid}', async () => {
-    fresh('local', TOS_VERSION);
-    const kept = await keepIn('u5', 'Made signed in');
-    const setItem = Storage.prototype.setItem;
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
-      if (k.startsWith('rp:local:product_')) throw new DOMException('full', 'QuotaExceededError');
-      return setItem.call(this, k, v);
-    });
-    S.record = TOS_VERSION;
-    S.current = user('u5');
-    await load(S);
-    await settle(S);
-    await until(() => screen.queryByText(STOPPED) !== null, 'the notice');
-    expect(screen.getByRole('button', { name: /Signed in as/ })).toBeTruthy();
-    expect(localStorage.getItem(`rp:u5:product_${kept.id}`)).not.toBeNull();
-  });
-
-  it('PF-08 in the steady state: a signed-in Local person’s product page stays open while the Terms check waits', async () => {
-    fresh('local', TOS_VERSION);
+  it('no hint: a browser product page shows at once, while Firebase\'s user waits for the Terms check (§9.1, I10)', async () => {
+    fresh('local', null);
     const p = await keepIn('local', 'Stay Here');
     S.record = TOS_VERSION;
     S.current = user('u6');
-    S.profileGate = new Promise<void>(() => {}); // the check never finishes here
+    S.termsGate = new Promise<void>(() => {}); // the check never finishes here
     await load(S, `/product/${p.id}`);
     await act(async () => { await new Promise(r => setTimeout(r, 300)); });
-    expect(screen.queryByText('Stay Here')).not.toBeNull();
-    expect(screen.queryByRole('button', { name: 'Export all products as JSON' })).toBeNull();
+    expect(screen.queryAllByText('Stay Here').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy(); // the chip: signed out until settled
   });
 
-  it('PF-08 in the steady state, for a product the app made while signed in: reloading its page while the Terms check waits keeps it open', async () => {
+  it('with the hint: the chip restores and the body waits; this browser\'s products are never shown first (I10)', async () => {
     fresh('local', TOS_VERSION);
-    S.record = TOS_VERSION;
-    S.current = user('u8');
-    const first = await load(S);
-    await settle(S);
-    const { createNewProduct } = await import('../lib/storage');
-    const p = createNewProduct('Made Here');
-    await first.driver()?.createProduct(p);
-
-    vi.resetModules(); // a reload: the same browser storage, a fresh page
-    S.profileGate = new Promise<void>(() => {}); // the check never finishes here
-    await load(S, `/product/${p.id}`);
-    await act(async () => { await new Promise(r => setTimeout(r, 300)); });
-    expect(screen.queryByText('Made Here')).not.toBeNull();
-    expect(screen.queryByRole('button', { name: 'Export all products as JSON' })).toBeNull();
-  });
-
-  it('the Products page says, while signed in with Local storage, that its products are kept in this browser', async () => {
-    fresh('local', TOS_VERSION);
-    await keepIn('local', 'Here');
-    S.record = TOS_VERSION;
+    localStorage.setItem(HINT, '1');
+    await keepIn('local', 'Not yet');
     S.current = user('u7');
+    S.record = TOS_VERSION;
+    S.termsGate = new Promise<void>(() => {});
+    localStorage.removeItem('spert_tos_accepted_version'); // so the check reads, and waits
     await load(S);
-    await settle(S);
-    await until(() => screen.queryByText(LOCAL_LINE) !== null, 'the line');
-    await signOutByButton();
-    expect(screen.queryByText(LOCAL_LINE)).toBeNull();
+    await act(async () => { await new Promise(r => setTimeout(r, 300)); });
+    expect(screen.getByRole('button', { name: 'Account, checking sign-in' })).toBeTruthy();
+    expect(screen.queryByText('Not yet')).toBeNull();
+    expect(screen.queryByText('Loading products...')).not.toBeNull();
   });
+});
 
-  it('Export All in Local mode asks first, naming the export name and identifier it stamps', async () => {
+describe('Export All', { timeout: 20_000 }, () => {
+  it('signed out asks first, naming the export name and identifier it stamps', async () => {
     fresh('local', null);
     await keepIn('local', 'One');
     await keepIn('local', 'Two');
@@ -245,5 +142,22 @@ describe('one Local store per browser', { timeout: 20_000 }, () => {
     expect(click).not.toHaveBeenCalled();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Export All' })); });
     await until(() => click.mock.calls.length === 1, 'the download');
+  });
+
+  it('signed in downloads at once, with no confirm', async () => {
+    fresh('local', TOS_VERSION);
+    localStorage.setItem(HINT, '1');
+    const { createNewProduct } = await import('../lib/storage');
+    S.cloud = [{ ...createNewProduct('In the account'), owner: 'c22', members: { c22: 'owner' } }];
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:x'), revokeObjectURL: vi.fn() }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    S.record = TOS_VERSION;
+    S.current = user('c22');
+    await load(S);
+    await settle(S);
+    await until(() => screen.queryByText('In the account') !== null, 'the account product');
+    fireEvent.click(screen.getByRole('button', { name: 'Export all products as JSON' }));
+    await until(() => click.mock.calls.length === 1, 'the download', 2000);
+    expect(screen.queryByText(/^The file will hold/)).toBeNull();
   });
 });

@@ -14,7 +14,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 vi.mock('../lib/firebase', () => ({ getDb: (() => { const d = null; return () => d; })(), auth: null, functionsInstance: null, isFirebaseAvailable: false }));
-vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, loading: false, firebaseAvailable: false }) }));
+vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, status: 'signedOut', loading: false, firebaseAvailable: false }) }));
 
 import { StorageProvider, useStorage } from '../lib/StorageProvider';
 

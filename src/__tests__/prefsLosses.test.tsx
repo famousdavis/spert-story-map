@@ -37,9 +37,11 @@ vi.mock('../lib/StorageProvider', async () => {
   h.ctx ??= React.createContext<{ driver: StorageDriver } | null>(null);
   return { useStorage: () => ({ ...React.useContext(h.ctx), mode: 'local', isCloudAvailable: false, storageReady: true }) };
 });
-vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, loading: false, firebaseAvailable: false }) }));
-vi.mock('../hooks/useSignInWithTosGate', () => ({ useSignInWithTosGate: () => ({}) }));
+vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, status: 'signedOut', loading: false, firebaseAvailable: false }) }));
 
+// The stand-in is built by the firebase/firestore mock's factory: load it now (v0.62.0: the Settings dialog no longer
+// imports Firestore through its storage section).
+import 'firebase/firestore';
 import AppSettingsModal from '../components/settings/AppSettingsModal';
 import { useProjectOrder } from '../hooks/useProjectOrder';
 

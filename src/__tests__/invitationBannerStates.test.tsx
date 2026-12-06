@@ -13,17 +13,13 @@ const h = vi.hoisted(() => ({
   mockHook: true,
   landing: { state: 'idle', claimedNames: [] as string[], claimedElsewhereApps: [] as string[], failureMessage: null as string | null },
   user: null as { uid: string } | null,
-  mode: 'local' as 'local' | 'cloud',
 }));
 vi.mock('../hooks/useInvitationLanding', async (importOriginal) => {
   const real = await importOriginal<typeof import('../hooks/useInvitationLanding')>();
   return { ...real, useInvitationLanding: () => (h.mockHook ? { ...h.landing, dismiss: () => {} } : real.useInvitationLanding()) };
 });
-vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: h.user, firebaseAvailable: true }) }));
-vi.mock('../lib/StorageProvider', () => ({ useStorage: () => ({ mode: h.mode, switchMode: () => {} }) }));
-vi.mock('../lib/storage', () => ({ loadProductIndex: () => [] }));
-vi.mock('../hooks/useSignInWithTosGate', () => ({
-  useSignInWithTosGate: () => ({ signIn: () => {}, authError: null, showTosConsent: false, onTosCancel: () => {}, onTosAccepted: () => {} }),
+vi.mock('../lib/AuthProvider', () => ({
+  useAuth: () => ({ user: h.user, status: h.user ? 'signedIn' : 'signedOut', firebaseAvailable: true, signingIn: null }),
 }));
 
 import InvitationBanner from '../components/ui/InvitationBanner';
@@ -39,7 +35,6 @@ beforeEach(() => {
   h.mockHook = true;
   h.landing = { state: 'idle', claimedNames: [], claimedElsewhereApps: [], failureMessage: null };
   h.user = null;
-  h.mode = 'local';
 });
 afterEach(() => cleanup());
 
@@ -84,7 +79,7 @@ describe('the banner\'s states (hook mocked)', () => {
     const first = root();
     expect(first.getAttribute('role')).toBe('status');
     expect(first.getAttribute('aria-live')).toBe('polite');
-    expect(said()).toContain('Sign in to accept the invitation.');
+    expect(said()).toContain('Sign in with the email address that received this invitation.');
 
     h.user = { uid: 'u1' };
     r.rerender(<InvitationBanner />);
@@ -112,7 +107,7 @@ describe('the banner with the real hook', () => {
     sessionStorage.setItem('spert_invite_token', 'tok');
     const r = render(<InvitationBanner />);
     const first = root();
-    expect(said()).toContain('Sign in to accept the invitation.');
+    expect(said()).toContain('Sign in with the email address that received this invitation.');
 
     h.user = { uid: 'u1' };
     r.rerender(<InvitationBanner />);
@@ -129,7 +124,7 @@ describe('the banner with the real hook', () => {
       'No pending invitation was found for s@ufl.edu. If you have already accepted it, you should already have access. Otherwise, check that this is the address the invitation was sent to, or ask the person who invited you to send a new one.');
   });
 
-  it('this app\'s rows: the claimed sentence as before, with the Local hint', () => {
+  it('this app\'s rows: the claimed sentence as before, with no local-mode tail (v0.62.0, §10)', () => {
     h.mockHook = false;
     sessionStorage.setItem('spert_invite_token', 'tok');
     h.user = { uid: 'u1' };
@@ -142,6 +137,6 @@ describe('the banner with the real hook', () => {
     expect(classes()).toEqual(['sf-notice', 'sf-notice--success']);
     expect(said()).toContain('You now have access to: Alpha');
     expect(said()).not.toContain('Fore');
-    expect(said()).toContain('Switch to Cloud Storage in Settings to view it.');
+    expect(said()).not.toContain('Switch to Cloud Storage');
   });
 });

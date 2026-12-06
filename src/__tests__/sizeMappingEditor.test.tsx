@@ -21,7 +21,7 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('../lib/StorageProvider', () => ({ useStorage: () => ({ driver: null, mode: 'local', storageReady: true }) }));
-vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, status: 'signedOut' }) }));
 
 import SettingsView from '../pages/SettingsView';
 import { getRibItemPoints, getTotalProjectPoints, isRibUnsized } from '../lib/calculations';

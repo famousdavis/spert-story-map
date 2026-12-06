@@ -12,14 +12,9 @@ import type { User } from 'firebase/auth';
 const h = vi.hoisted(() => ({
   user: null as { uid: string } | null,
   firebaseAvailable: true,
-  mode: 'local' as 'local' | 'cloud',
-  switchMode: vi.fn(),
-  localCount: 0,
   call: vi.fn(),
 }));
 vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: h.user, firebaseAvailable: h.firebaseAvailable }) }));
-vi.mock('../lib/StorageProvider', () => ({ useStorage: () => ({ mode: h.mode, switchMode: h.switchMode }) }));
-vi.mock('../lib/storage', () => ({ loadProductIndex: () => Array.from({ length: h.localCount }) }));
 vi.mock('../lib/firebase', () => ({ functionsInstance: { __fake: 'functions' } }));
 vi.mock('../lib/callables', () => ({ callClaimPendingInvitations: () => h.call() }));
 
@@ -60,9 +55,6 @@ beforeEach(() => {
   sessionStorage.clear();
   h.user = null;
   h.firebaseAvailable = true;
-  h.mode = 'local';
-  h.switchMode = vi.fn();
-  h.localCount = 0;
   h.call = vi.fn(() => Promise.resolve({ claimed: [] }));
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -86,15 +78,18 @@ describe('pure functions', () => {
     expect(fileClaimedRows([row('spertstorymap', ''), missing])).toEqual({ state: 'claimed', names: ['Untitled', 'Untitled'] });
   });
 
-  it('authEdge: only pre_auth moves to claiming; only claiming moves to idle', () => {
-    expect(authEdge('pre_auth', true)).toBe('claiming');
-    expect(authEdge('claiming', false)).toBe('idle');
+  it('authEdge: only pre_auth moves to claiming; only claiming moves back, by whether the account kept the token', () => {
+    expect(authEdge('pre_auth', true, true)).toBe('claiming');
+    expect(authEdge('claiming', false, false)).toBe('idle');
+    expect(authEdge('claiming', false, true)).toBe('pre_auth');
     for (const s of ['idle', 'claimed', 'claimed_elsewhere', 'failed'] as const) {
-      expect(authEdge(s, true), s).toBeNull();
-      expect(authEdge(s, false), s).toBeNull();
+      for (const kept of [true, false]) {
+        expect(authEdge(s, true, kept), s).toBeNull();
+        expect(authEdge(s, false, kept), s).toBeNull();
+      }
     }
-    expect(authEdge('pre_auth', false)).toBeNull();
-    expect(authEdge('claiming', true)).toBeNull();
+    expect(authEdge('pre_auth', false, true)).toBeNull();
+    expect(authEdge('claiming', true, true)).toBeNull();
   });
 });
 
@@ -103,13 +98,13 @@ describe('landing and sign-in', () => {
     expect(mount().result.current.state).toBe('idle');
   });
 
-  it('?invite= in the URL: captured, stripped, pre_auth, and the store flips to Cloud when Local is empty', () => {
+  it('?invite= in the URL: captured, stripped, pre_auth; no storage-mode switch exists any more (v0.62.0, §10)', () => {
     history.replaceState(null, '', '/?invite=abc&x=1');
     const r = mount();
     expect(r.result.current.state).toBe('pre_auth');
     expect(sessionStorage.getItem(KEY)).toBe('abc');
     expect(window.location.search).toBe('?x=1');
-    expect(h.switchMode).toHaveBeenCalledWith('cloud');
+    expect(localStorage.getItem('spert-storage-mode')).toBeNull();
     history.replaceState(null, '', '/');
   });
 
@@ -123,12 +118,21 @@ describe('landing and sign-in', () => {
     expect(r.result.current.failureMessage).toBeNull();
   });
 
-  it('sign-out during claiming: idle, and the key is consumed (R2)', () => {
+  it('a sign-out during claiming that cleared the token (by choice, a change of person): idle (R2, narrowed)', () => {
     const r = signedInClaiming();
+    sessionStorage.removeItem(KEY); // the account clears it before signing out
     h.user = null;
     r.rerender();
     expect(r.result.current.state).toBe('idle');
     expect(sessionStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('a sign-out during claiming that kept the token (Terms, elsewhere): back to pre_auth, the token never consumed here', () => {
+    const r = signedInClaiming();
+    h.user = null;
+    r.rerender();
+    expect(r.result.current.state).toBe('pre_auth');
+    expect(sessionStorage.getItem(KEY)).not.toBeNull();
   });
 
   it('dismiss: idle, key consumed', () => {

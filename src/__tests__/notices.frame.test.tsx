@@ -10,6 +10,8 @@
  * look: the invitation's two sign-in buttons and the teardown's "Try again". The notice root carries no ground, border,
  * padding or margin of its own, so the variant's colours are the ones that show; the product's notice (a part of the
  * product left out on load) adds only `.sf-below`, because it sits under the product's heading row, not in the slot.
+ * v0.62.0 (ACCOUNT-CONTRACT §11.1): the account's notices (Terms sign-out, signed out elsewhere, the moved line, the
+ * candidates line) replace the Terms banner and the Local store's fold banner.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
@@ -19,6 +21,7 @@ const inv = vi.hoisted(() => ({
   state: 'idle' as 'idle' | 'pre_auth' | 'claiming' | 'claimed' | 'claimed_elsewhere' | 'failed',
   user: null as null | { uid: string },
   firebase: true,
+  notice: null as null | { kind: 'terms' | 'elsewhere'; held: boolean; lost: boolean },
 }));
 const teardown = vi.hoisted(() => ({ pending: null as string | null }));
 const store = vi.hoisted(() => ({ value: { mode: 'local', driver: { loadPreferences: () => Promise.resolve({}) } } }));
@@ -28,8 +31,12 @@ vi.mock('../hooks/useInvitationLanding', () => ({
     failureMessage: inv.state === 'failed' ? 'No pending invitation was found for s@ufl.edu.' : null, dismiss: () => {},
   }),
 }));
-vi.mock('../hooks/useSignInWithTosGate', () => ({ useSignInWithTosGate: () => ({ signIn: () => {}, authError: null, showTosConsent: false, onTosAccepted: () => {}, onTosCancel: () => {} }) }));
-vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: inv.user, firebaseAvailable: inv.firebase }) }));
+vi.mock('../lib/AuthProvider', () => ({
+  useAuth: () => ({
+    user: inv.user, status: inv.user ? 'signedIn' : 'signedOut', firebaseAvailable: inv.firebase, signingIn: null,
+    notice: inv.notice, dismissNotice: () => {},
+  }),
+}));
 vi.mock('../lib/StorageProvider', () => ({ useStorage: () => store.value }));
 vi.mock('../lib/aiSessionTeardown', () => ({
   AI_TEARDOWN_CHANGED_EVENT: 'spert:ai-teardown-changed',
@@ -43,13 +50,13 @@ import FirstRunBanner from '../components/ui/FirstRunBanner';
 import LocalStorageCaution from '../components/ui/LocalStorageCaution';
 import InvitationBanner from '../components/ui/InvitationBanner';
 import AiTeardownBanner from '../components/ui/AiTeardownBanner';
-import TermsSignOutBanner from '../components/ui/TermsSignOutBanner';
-import LocalFoldBanner from '../components/ui/LocalFoldBanner';
 import CloudLoadNotice from '../components/ui/CloudLoadNotice';
+import { CandidatesLine, MovedLineNotice, SignOutNotice } from '../components/account/AccountNotices';
+import { AccountContext, useAccount, type AccountContextValue } from '../contexts/accountContext';
 import { resetLocalCaution } from '../lib/localCaution';
-import { setTermsSignOutNotice, clearTermsSignOutNotice } from '../lib/termsSignOutNotice';
-import { reportFold, dismissFoldNotice } from '../lib/localFoldNotice';
+import { addMovedLine } from '../account/records';
 import { reportGuardedLoad, dismissGuardedLoad } from '../lib/cloudLoadNotices';
+import type { Candidate } from '../account/perAccount';
 import { req } from './testHelpers';
 
 beforeEach(() => {
@@ -58,15 +65,25 @@ beforeEach(() => {
   inv.state = 'idle';
   inv.user = null;
   inv.firebase = true;
+  inv.notice = null;
   teardown.pending = null;
 });
 
 afterEach(() => {
   cleanup();
-  clearTermsSignOutNotice();
-  dismissFoldNotice();
   dismissGuardedLoad('p1');
 });
+
+/** The candidates line, signed in, with one counted candidate (the provider stood in for). */
+function WithCandidates() {
+  const base = useAccount();
+  const c = { key: 'local:a', counted: true, mayAlready: false, dismissed: false, src: 'local', id: 'a', name: 'A', fp: 'f' } as unknown as Candidate;
+  const value: AccountContextValue = {
+    ...base, accountLoad: 'ready',
+    phase: { candidates: [c], counted: 1, mayAlready: [], held: [], openOffer: null, pending: [], unreadable: [] },
+  };
+  return <AccountContext.Provider value={value}><CandidatesLine /></AccountContext.Provider>;
+}
 
 const OWN_BOX = /^(?:bg-|border|rounded|p[xytrbl]?-|m[xytrbl]?-|-m|shadow|max-w-|mx-)/;
 
@@ -99,7 +116,7 @@ describe('the notices (contract §3, §6; D12)', () => {
 
   it('the invitation before sign-in: info; the sign-in buttons keep their own look', async () => {
     inv.state = 'pre_auth';
-    const n = await notice(<InvitationBanner />, /invited to collaborate/);
+    const n = await notice(<InvitationBanner />, /been invited to a SPERT/);
     expect(n.cls).toEqual(['sf-notice', 'sf-notice--info']);
     expect(n.dismiss).toEqual(['Dismiss']);
     expect(n.others).toEqual(['Sign in with Google', 'Sign in with Microsoft']);
@@ -140,7 +157,7 @@ describe('the notices (contract §3, §6; D12)', () => {
     cleanup();
     inv.state = 'pre_auth';
     inv.firebase = false;
-    expect((await notice(<InvitationBanner />, /Cloud sign-in is unavailable/)).cls).toEqual(['sf-notice', 'sf-notice--caution']);
+    expect((await notice(<InvitationBanner />, /Sign-in isn't available in this build/)).cls).toEqual(['sf-notice', 'sf-notice--caution']);
   });
 
   it('the Connect AI teardown: caution, an alert; "Try again" keeps its look, "Dismiss" is the frame\'s', async () => {
@@ -151,19 +168,34 @@ describe('the notices (contract §3, §6; D12)', () => {
     expect(n.others).toEqual(['Try again']);
   });
 
-  it('the Terms sign-out: caution, an alert', async () => {
-    setTermsSignOutNotice();
-    const n = await notice(<TermsSignOutBanner />, /You were signed out because the Terms of Service changed/);
+  it('the Terms sign-out (§8.2): caution, the module\'s words; "Got it" is the frame\'s dismiss', async () => {
+    inv.notice = { kind: 'terms', held: false, lost: false };
+    const n = await notice(<SignOutNotice />, /You were signed out because the Terms of Service or Privacy Policy changed/);
     expect(n.cls).toEqual(['sf-notice', 'sf-notice--caution']);
-    expect(n.dismiss).toEqual(['Dismiss']);
+    expect(n.dismiss).toEqual(['Got it']);
   });
 
-  it('the Local store\'s fold: info', async () => {
-    reportFold({ moved: 1, copies: 0, unreadable: 0, stopped: false });
-    render(<LocalFoldBanner />);
-    const root = req(document.querySelector<HTMLElement>('[role="status"]'), 'the fold notice');
-    expect(root.className.split(/\s+/)).toEqual(['sf-notice', 'sf-notice--info']);
-    expect(Array.from(root.querySelectorAll('button')).map(b => [b.textContent, b.className])).toEqual([['Dismiss', 'sf-notice-dismiss']]);
+  it('signed out elsewhere (§8.3): caution, with the kept line when something was held', async () => {
+    inv.notice = { kind: 'elsewhere', held: true, lost: false };
+    const n = await notice(<SignOutNotice />, /You were signed out. Sign in again to see the products in your account./);
+    expect(n.cls).toEqual(['sf-notice', 'sf-notice--caution']);
+    expect(n.dismiss).toEqual(['Got it']);
+    expect(screen.getByText(/are kept in this browser for you/)).toBeTruthy();
+  });
+
+  it('the moved line (§7.4): info, signed out; "Got it" is the frame\'s dismiss', async () => {
+    addMovedLine(2);
+    const n = await notice(<MovedLineNotice />, /2 products were moved from this browser into an account on/);
+    expect(n.cls).toEqual(['sf-notice', 'sf-notice--info']);
+    expect(n.dismiss).toEqual(['Got it']);
+  });
+
+  it('the candidates line (§7.2): info; "Review…" keeps its own look, "Don\'t show again for these" is the frame\'s', async () => {
+    inv.user = { uid: 'u1' };
+    const n = await notice(<WithCandidates />, /This browser has 1 product that isn't in your account/);
+    expect(n.cls).toEqual(['sf-notice', 'sf-notice--info']);
+    expect(n.dismiss).toEqual(["Don't show again for these"]);
+    expect(n.others).toEqual(['Review…']);
   });
 
   it('the product\'s notice (part of it left out on load): caution, below the product\'s heading row', async () => {
@@ -177,9 +209,10 @@ describe('the notices (contract §3, §6; D12)', () => {
     const cases: [ReactElement, RegExp, () => void][] = [
       [<FirstRunBanner />, /free to use/, () => {}],
       [<LocalStorageCaution />, /exists only in this browser/, () => {}],
-      [<InvitationBanner />, /invited to collaborate/, () => { inv.state = 'pre_auth'; }],
+      [<InvitationBanner />, /been invited to a SPERT/, () => { inv.state = 'pre_auth'; }],
       [<AiTeardownBanner />, /may still be connected/, () => { teardown.pending = 's1'; }],
-      [<TermsSignOutBanner />, /signed out because/, () => setTermsSignOutNotice()],
+      [<SignOutNotice />, /signed out because/, () => { inv.notice = { kind: 'terms', held: false, lost: false }; }],
+      [<MovedLineNotice />, /were moved from this browser/, () => { addMovedLine(2); }],
     ];
     for (const [el, text, arrange] of cases) {
       arrange();

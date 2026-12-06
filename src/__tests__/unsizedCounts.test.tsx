@@ -21,7 +21,7 @@ import { MemoryRouter } from 'react-router-dom';
 
 const storage = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock('../lib/StorageProvider', () => ({ useStorage: () => storage.value }));
-vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, status: 'signedOut' }) }));
 
 import InsightsView from '../pages/InsightsView';
 import StructureView from '../pages/StructureView';

@@ -18,7 +18,7 @@ import { describe, it, expect, afterEach, beforeAll, vi } from 'vitest';
 import { screen, cleanup } from '@testing-library/react';
 
 vi.mock('../lib/StorageProvider', () => ({ useStorage: () => ({ driver: null, mode: 'local', storageReady: true }) }));
-vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, status: 'signedOut' }) }));
 
 import InsightsView from '../pages/InsightsView';
 import { mountHosted } from './fixtures/productHost';

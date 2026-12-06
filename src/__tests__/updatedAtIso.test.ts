@@ -14,7 +14,8 @@
  *   doSaveProduct      (firestoreDriver.ts) — via saveProductImmediate
  *   createProduct      (firestoreDriver.ts)
  *   replaceProduct     (firestoreDriver.ts)
- *   migrateLocalToCloud (migration.ts)      — the one v1 missed
+ *   moveItems          (account/upload.ts)  — the move into the account, which replaced
+ *                                             migration.ts's migrateLocalToCloud in v0.62.0
  *
  * ⚠️ THE SHAPE IS THE ASSERTION, NOT THE TYPE. `typeof === 'string'` passes for
  * "now", and it is the ISO shape specifically that makes lexicographic order
@@ -74,7 +75,7 @@ vi.stubGlobal('localStorage', {
 });
 
 const { createFirestoreDriver } = await import('../lib/firestoreDriver');
-const { migrateLocalToCloud } = await import('../lib/migration');
+const { moveItems } = await import('../account/upload');
 const { createNewProduct, saveProductImmediate } = await import('../lib/storage');
 
 const UID = 'uid-pc2';
@@ -135,12 +136,15 @@ describe('project writes emit ISO 8601 updatedAt (PC-2)', () => {
     expectIso(lastWrittenUpdatedAt());
   });
 
-  it('site 4 — migrateLocalToCloud, the local->cloud path v1 missed', async () => {
-    // ⚠️ Without this site, a user migrating local->cloud silently re-acquires
+  it('site 4 — moveItems, the move into the account (the local->cloud path v1 missed, as migrateLocalToCloud)', async () => {
+    // ⚠️ Without this site, a person moving products into their account silently re-acquires
     // the old shape after everything else is converted. Latent, not loud.
     const p = product();
     saveProductImmediate(p);
-    await migrateLocalToCloud(UID);
+    // The rules refuse a get of a missing product: the move reads that as "absent" and creates it.
+    mockGetDoc.mockRejectedValueOnce(Object.assign(new Error('refused'), { code: 'permission-denied' }));
+    const [r] = await moveItems(UID, [{ src: 'local', id: p.id }], { mintId: () => 'acct-1' });
+    expect(r?.status).toBe('moved');
     expectIso(lastWrittenUpdatedAt());
   });
 

@@ -21,7 +21,7 @@ vi.mock('firebase/firestore', async () => {
 });
 
 import {
-  clearTosPending, isPendingCurrentFor, isTosAcceptedInFirestore, isTosPendingVerifyOnce, readTosAcceptance,
+  clearTosPending, isPendingCurrentFor, isTosPendingVerifyOnce, readTosAcceptance,
   setTosPending, writeTosAcceptance, writeTosAcceptanceOrThrow,
 } from '../../lib/tosHelpers';
 import { TOS_ACCEPTED_VERSION_KEY, TOS_VERSION } from '../../lib/tosConstants';
@@ -41,7 +41,6 @@ describe('readTosAcceptance: a failed read is "unknown", never "not accepted" (O
   it('current, when users/{uid} holds this version', async () => {
     h.fs.seed(USERS_U, { tosVersion: TOS_VERSION });
     expect(await readTosAcceptance(U)).toBe('current');
-    expect(await isTosAcceptedInFirestore(U)).toBe(true);
   });
 
   it('not-current, for another version or no document', async () => {
@@ -62,9 +61,6 @@ describe('readTosAcceptance: a failed read is "unknown", never "not accepted" (O
     h.fs.setAuth(U);
     h.fs.failNext('internal', 'read');
     expect(await readTosAcceptance(U)).toBe('unknown');
-    // The kept wrapper still answers false for a failure (its old contract).
-    h.fs.failNext('internal', 'read');
-    expect(await isTosAcceptedInFirestore(U)).toBe(false);
   });
 
   it('unknown with no uid', async () => {
