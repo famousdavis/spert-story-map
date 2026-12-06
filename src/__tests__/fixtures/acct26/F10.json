@@ -1,0 +1,20 @@
+{
+  "fixture": "F10",
+  "release": "v0.61.0",
+  "commit": "ed151fe528be67080f6a01ce924fb87ac6b7f942",
+  "capturedBy": "/Users/william/Developer/acct26-evidence/Pilot-ACCT-SM/capture/scripts/v0.61.0-F10.test.tsx",
+  "planted": [],
+  "localStorage": {
+    "rp:local:product_fa000000-0000-4000-8000-000000000001": "{\"id\":\"fa000000-0000-4000-8000-000000000001\",\"name\":\"Made Before Signing In\",\"description\":\"Created after the invite pre-flip, still signed out (F10)\",\"createdAt\":\"2026-11-20T10:02:00.000Z\",\"updatedAt\":\"2026-11-20T10:02:00.000Z\",\"schemaVersion\":2,\"sizeMapping\":[{\"label\":\"XS\",\"points\":5},{\"label\":\"S\",\"points\":10},{\"label\":\"M\",\"points\":20},{\"label\":\"L\",\"points\":40},{\"label\":\"XL\",\"points\":100},{\"label\":\"XXL\",\"points\":200},{\"label\":\"XXXL\",\"points\":300}],\"releases\":[],\"sprints\":[],\"sprintCadenceWeeks\":2,\"themes\":[],\"_originRef\":\"fa000000-0000-4000-8000-000000000002\",\"_changeLog\":[{\"t\":1795168920,\"op\":\"create\",\"entity\":\"product\"}]}",
+    "rp:local:products_index": "[{\"id\":\"fa000000-0000-4000-8000-000000000001\",\"name\":\"Made Before Signing In\",\"updatedAt\":\"2026-11-20T10:02:00.000Z\"}]",
+    "rp_workspace_id": "fa000000-0000-4000-8000-000000000002",
+    "spert-storage-mode": "cloud",
+    "spert-theme": "dark",
+    "spert_firstRun_seen": "true",
+    "spert_map_hint_dismissed": "1"
+  },
+  "sessionStorage": {
+    "spert_invite_token": "synthetic-invite-token-0001"
+  },
+  "notes": "UI keys on an otherwise empty store. Page loaded at /?invite=synthetic-invite-token-0001; the release's own StorageProvider + useInvitationLanding (useAuth mocked signed out, Firebase mocked available): Effect 1 wrote sessionStorage spert_invite_token, stripped the URL, and, the rp:local index being empty, called switchMode('cloud') (spert-storage-mode = cloud) while signed out; state pre_auth. Still signed out, effective mode local: one product created through the provider's local driver -> rp:local. uuids prefix fa000000."
+}

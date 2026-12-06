@@ -15,6 +15,19 @@ Determinism: `crypto.randomUUID` is spied to a counter (prefix per fixture, so f
 
 Releases: v0.61.0 = `ed151fe528be67080f6a01ce924fb87ac6b7f942` (tag v0.61.0); v0.56.0 = `a687368ca3bc2b87f38c382ecc8ad39cb3efe937` (tag v0.56.0); v0.53.13 = `92a365bc3a3fc631c590f60ea08ce95b3b0be3ba` (tag v0.53.13, the last release with TOS_VERSION `10-05-2026`: introduced v0.53.9 `9bb57a1`, replaced v0.53.14 `5e613c4`); v0.32.1 = `9dd80a77b3dd38c3334719ed9003709b224dba35` (**no git tag**; commit "chore(release): v0.32.1").
 
+## In this folder
+
+F1, F2, F3, F5, F6, F7, F8, F9, F13, F13b, F13c and F14 came with the engine (Step 2's first commits); F4, F10, F11,
+F11b and F12 were copied in, byte for byte, with the contract tests (T12, `src/__tests__/account/T12-adoption.test.tsx`).
+**F15 (the near-full store, 4.5 MB) is not copied:** a full store is modelled by a refusing `setItem` in
+`account/upload.test.ts` ("a full store …", L-14), which tests the same branch without a 4.5 MB file in the repository.
+
+Every capture from v0.33.0 on lacks the legacy-key migration's marker `_rp:migration-v1-done`: the scripts drove each
+release's modules, not its `main.tsx`, which writes the marker at every page load from v0.33.0 on. A real browser of
+those releases always holds it, so T12 adds it to those fixtures (`seedPostV033()`); without it `runLegacyMigration`
+treats the store as pre-v0.33.0 and rewrites `rp:local:products_index` from the absent legacy index. F9 (v0.32.1) is
+loaded without it, so the migration runs, as it would.
+
 ## Fixtures
 
 | Fixture | Release | Commit | Script | Planted (and why) |

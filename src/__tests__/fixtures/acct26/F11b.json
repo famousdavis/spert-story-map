@@ -1,0 +1,20 @@
+{
+  "fixture": "F11b",
+  "release": "v0.53.13",
+  "commit": "92a365bc3a3fc631c590f60ea08ce95b3b0be3ba",
+  "capturedBy": "/Users/william/Developer/acct26-evidence/Pilot-ACCT-SM/capture/scripts/v0.53.13-F11b.test.tsx",
+  "planted": [],
+  "localStorage": {
+    "rp:uid-U:preferences": "{\"exportName\":\"Test Student U\",\"exportId\":\"T-0002\",\"projectOrder\":[\"fbb00000-0000-4000-8000-000000000001\"]}",
+    "rp:uid-U:product_fbb00000-0000-4000-8000-000000000001": "{\"id\":\"fbb00000-0000-4000-8000-000000000001\",\"name\":\"U Alpha (v0.53.13)\",\"description\":\"Made signed in, Local mode (F11b)\",\"createdAt\":\"2026-10-20T10:00:00.000Z\",\"updatedAt\":\"2026-10-20T10:00:00.000Z\",\"schemaVersion\":2,\"sizeMapping\":[{\"label\":\"XS\",\"points\":5},{\"label\":\"S\",\"points\":10},{\"label\":\"M\",\"points\":20},{\"label\":\"L\",\"points\":40},{\"label\":\"XL\",\"points\":100},{\"label\":\"XXL\",\"points\":200},{\"label\":\"XXXL\",\"points\":300}],\"releases\":[],\"sprints\":[],\"sprintCadenceWeeks\":2,\"themes\":[],\"_originRef\":\"fbb00000-0000-4000-8000-000000000002\",\"_changeLog\":[{\"t\":1792490400,\"op\":\"create\",\"entity\":\"product\"}]}",
+    "rp:uid-U:products_index": "[{\"id\":\"fbb00000-0000-4000-8000-000000000001\",\"name\":\"U Alpha (v0.53.13)\",\"updatedAt\":\"2026-10-20T10:00:00.000Z\"}]",
+    "rp_workspace_id": "fbb00000-0000-4000-8000-000000000002",
+    "spert-storage-mode": "local",
+    "spert-theme": "dark",
+    "spert_firstRun_seen": "true",
+    "spert_map_hint_dismissed": "1",
+    "spert_tos_accepted_version": "10-05-2026"
+  },
+  "sessionStorage": {},
+  "notes": "v0.53.13 is the last release whose TOS_VERSION is '10-05-2026' (introduced v0.53.9 9bb57a1, replaced at v0.53.14 5e613c4 by '10-26-2026'). UI keys; that release's cacheTosAcceptance; StorageProvider mounted with useAuth mocked to uid-U (v0.53.13 binds products, index and settings to the uid); switchMode('local'); one product and whole-object settings (exportName/exportId/projectOrder) via the provider's local driver -> rp:uid-U:*. The \"live session\" itself is Firebase Auth's own IndexedDB, not in this fixture: the test's fake auth must restore uid-U. Against today's TOS_VERSION '10-26-2026' the cached value is stale. uuids prefix fbb00000; clock 2026-10-20."
+}

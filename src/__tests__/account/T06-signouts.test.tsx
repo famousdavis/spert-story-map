@@ -1,0 +1,176 @@
+// Copyright (C) 2026 William W. Davis, MSPM, PMP. All rights reserved.
+// Licensed under the GNU General Public License v3.0.
+// See LICENSE file in the project root for full license text.
+
+// @vitest-environment jsdom
+
+/**
+ * ACCT26 T6, §8 (ACCOUNT-CONTRACT §14; K6, O8, C-08, L-06): the four paths, and the Terms check that decides one.
+ *  - By choice: signed out and announced, and no "signed out elsewhere" notice, even when Firebase reports it twice.
+ *  - Started by the app (§8.2): a changed Terms record signs out with the Terms notice; NOT when this browser holds a
+ *    pending acceptance write `{uid: this person, version: current}`; a pending write of an OLDER version is no pass
+ *    (the check reads, and no write records the newer version); boot's `'*'` is never a pass.
+ *  - A change of person (§6.2): no notice; the second person is signed in with the hint and THEIR acceptance in place
+ *    (tested with their acceptance write still pending); the first person's unsent edit is held for the first person
+ *    only, and never sent under the second person's session; the first person's invite token is dropped.
+ *  - Not started here (§8.3): the notice; the invite token kept.
+ *  - A cold load never shows a notice. A Terms read that FAILS lets the person through with no notice (O8).
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, screen, within } from '@testing-library/react';
+import type { AccountHoisted } from '../fakes/accountFirebase';
+
+const h = vi.hoisted(() => { vi.stubEnv('VITE_FIREBASE_API_KEY', 'test-key'); return {} as AccountHoisted; });
+vi.mock('firebase/app', async () => (await import('../fakes/accountFirebase')).appModule);
+vi.mock('firebase/auth', async () => (await import('../fakes/accountFirebase')).authModule(h));
+vi.mock('firebase/functions', async () => (await import('../fakes/accountFirebase')).functionsModule(h));
+vi.mock('firebase/firestore', async () => (await import('../fakes/accountFirebase')).firestoreModule(h));
+
+import {
+  HINT_KEY, INVITE_KEY, PROJECTS, TOS_KEY, TOS_PENDING_KEY, chipName, freshBrowser, loadPage, makeUser, pressSignOut,
+  renameOpenProduct, report, seedAcceptanceRecord, seedAccountProduct, seedAdopted, seedBrowserProduct, seedSession,
+  sessionHeldBy, signInInteractive, tosVersion,
+} from './harness';
+
+const A = makeUser('uid-A', 'Ana Ash');
+const B = makeUser('uid-B', 'Ben Birch');
+const ELSEWHERE = 'You were signed out. Sign in again to see the products in your account.';
+const TERMS =
+  'You were signed out because the Terms of Service or Privacy Policy changed. Sign in again to review them. Your products in your account are safe.';
+const ANNOUNCED = 'Signed out. Showing the products saved in this browser.';
+
+beforeEach(() => freshBrowser(h));
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+const notice = (text: string) => screen.queryByText(text, { exact: false });
+
+async function signedIn(u = A): Promise<void> {
+  seedAdopted();
+  seedBrowserProduct('b1', 'Browser one');
+  seedAccountProduct(h, 'acct-a', 'Ana product', A.uid, { [B.uid]: 'editor' });
+  await seedAcceptanceRecord(h, A.uid);
+  await seedAcceptanceRecord(h, B.uid);
+  await loadPage(h);
+  await signInInteractive(h, u);
+  expect(chipName()).toBe(`Signed in as ${u.displayName.split(' ')[0]}. Open account.`);
+}
+
+/** A restore with the hint, an acceptance stored as `stored`, and users/{A} as `record` (null: no record). */
+async function restoreWith(stored: string | null, record: string | null, pending: string | null = null): Promise<void> {
+  seedAdopted();
+  seedAccountProduct(h, 'acct-a', 'Ana product', A.uid);
+  if (record) await seedAcceptanceRecord(h, A.uid, record);
+  localStorage.setItem(HINT_KEY, '1');
+  if (stored) localStorage.setItem(TOS_KEY, stored);
+  if (pending) localStorage.setItem(TOS_PENDING_KEY, pending);
+  sessionHeldBy(h, A);
+  await loadPage(h);
+}
+
+describe('T6: by choice', () => {
+  it('signed out and announced; no §8.3 notice, even when Firebase reports the sign-out twice', async () => {
+    await signedIn();
+    await pressSignOut(h);
+    await report(h, null);
+    expect(chipName()).toBe('Sign in');
+    expect(notice(ELSEWHERE)).toBeNull();
+    expect(document.body.textContent).toContain(ANNOUNCED);
+  });
+});
+
+describe('T6: started by the app (§8.2) and the Terms check (K6, O8)', () => {
+  it('an out-of-date record at a restore: signed out with the Terms notice', async () => {
+    await restoreWith('01-01-2020', '01-01-2020');
+    expect(chipName()).toBe('Sign in');
+    expect(notice(TERMS)).not.toBeNull();
+    const n = document.querySelector('[data-account-notice="terms"]') as HTMLElement;
+    expect(within(n).getByRole('button', { name: 'Got it' })).toBeTruthy();
+  });
+
+  it('…but not when this browser holds a pending acceptance write of the current version for this person', async () => {
+    const v = await tosVersion();
+    await restoreWith(null, null, JSON.stringify({ uid: A.uid, version: v }));
+    expect(chipName()).toBe('Signed in as Ana. Open account.');
+    expect(notice(TERMS)).toBeNull();
+  });
+
+  it('a pending write of an OLDER version is no pass: the check reads, signs out, and records nothing newer', async () => {
+    await restoreWith(null, null, JSON.stringify({ uid: A.uid, version: '01-01-2020' }));
+    expect(chipName()).toBe('Sign in');
+    expect(notice(TERMS)).not.toBeNull();
+    expect(h.fs.writesTo(`users/${A.uid}`)).toEqual([]);
+  });
+
+  it("boot's '*' is never a pass: with no current acceptance stored, a missing record still signs out", async () => {
+    await restoreWith(null, null, '*');
+    expect(chipName()).toBe('Sign in');
+    expect(notice(TERMS)).not.toBeNull();
+  });
+
+  it('O8: a Terms read that FAILS lets the person through, with no notice (checked again next load)', async () => {
+    seedAdopted();
+    seedAccountProduct(h, 'acct-a', 'Ana product', A.uid);
+    await seedAcceptanceRecord(h, A.uid, '01-01-2020');
+    localStorage.setItem(HINT_KEY, '1');
+    localStorage.setItem(TOS_KEY, '01-01-2020');
+    sessionHeldBy(h, A);
+    h.fs.failNext('unavailable', 'read'); // the users/{uid} read is the first read of the load
+    await loadPage(h);
+    expect(chipName()).toBe('Signed in as Ana. Open account.');
+    expect(notice(TERMS)).toBeNull();
+  });
+});
+
+describe('T6: a change of person (§6.2)', () => {
+  it("no notice; B signed in with the hint and B's acceptance (B's write pending); A's unsent edit held for A only, never sent as B", async () => {
+    await signedIn(A);
+    sessionStorage.setItem(INVITE_KEY, 'tok-ana');
+    // A edits the shared product; the save is still waiting out its debounce when B arrives.
+    await loadPage(h, '/product/acct-a/settings');
+    await report(h, A);
+    await renameOpenProduct(h, 'Ana product, edited by Ana', false);
+    // B signed in in another tab, which cached B's acceptance and left B's record write pending.
+    const v = await tosVersion();
+    localStorage.setItem(TOS_PENDING_KEY, JSON.stringify({ uid: B.uid, version: v }));
+    h.fs.writeLog.length = 0;
+    await report(h, B);
+
+    expect(notice(ELSEWHERE)).toBeNull();
+    expect(notice(TERMS)).toBeNull();
+    expect(chipName()).toBe('Signed in as Ben. Open account.');
+    expect(localStorage.getItem(HINT_KEY)).toBe('1');
+    expect(localStorage.getItem(TOS_KEY)).toBe(v);
+    const held = Object.keys(localStorage).filter(k => k.startsWith('spert_acct:unsent:'));
+    expect(held).toHaveLength(1);
+    expect(held[0]?.startsWith(`spert_acct:unsent:${A.uid}:`)).toBe(true);
+    expect(JSON.parse(localStorage.getItem(held[0] ?? '') ?? '{}').product.name).toBe('Ana product, edited by Ana');
+    // Nothing of A's edit reached the account under B's session (B is an editor of that product).
+    expect(h.fs.writeLog.filter(w => w.path === `${PROJECTS}/acct-a`)).toEqual([]);
+    expect(h.fs.docs.get(`${PROJECTS}/acct-a`)?.name).toBe('Ana product');
+    expect(sessionStorage.getItem(INVITE_KEY)).toBeNull();
+  });
+});
+
+describe('T6: not started by this page (§8.3)', () => {
+  it('another tab signs out, or the token cannot refresh: the notice, and the invite token is kept', async () => {
+    await signedIn();
+    sessionStorage.setItem(INVITE_KEY, 'tok-1');
+    await report(h, null);
+    expect(chipName()).toBe('Sign in');
+    expect(notice(ELSEWHERE)).not.toBeNull();
+    expect(sessionStorage.getItem(INVITE_KEY)).toBe('tok-1');
+    expect(localStorage.getItem(HINT_KEY)).toBeNull();
+  });
+
+  it('a cold load that settles signed out never shows one, with or without a hint left behind', async () => {
+    seedAdopted();
+    await seedSession();
+    await loadPage(h);
+    await act(async () => {});
+    expect(chipName()).toBe('Sign in');
+    expect(notice(ELSEWHERE)).toBeNull();
+    expect(notice(TERMS)).toBeNull();
+    await report(h, null);
+    expect(notice(ELSEWHERE)).toBeNull();
+  });
+});

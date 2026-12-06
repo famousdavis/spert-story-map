@@ -1,0 +1,18 @@
+{
+  "fixture": "F11",
+  "release": "v0.61.0",
+  "commit": "ed151fe528be67080f6a01ce924fb87ac6b7f942",
+  "capturedBy": "/Users/william/Developer/acct26-evidence/Pilot-ACCT-SM/capture/scripts/v0.61.0-F11.test.tsx",
+  "planted": [],
+  "localStorage": {
+    "rp:local:product_fb000000-0000-4000-8000-000000000001": "{\"id\":\"fb000000-0000-4000-8000-000000000001\",\"name\":\"Browser Alpha\",\"description\":\"Made signed out (F11)\",\"createdAt\":\"2026-11-20T10:00:00.000Z\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\",\"schemaVersion\":2,\"sizeMapping\":[{\"label\":\"XS\",\"points\":5},{\"label\":\"S\",\"points\":10},{\"label\":\"M\",\"points\":20},{\"label\":\"L\",\"points\":40},{\"label\":\"XL\",\"points\":100},{\"label\":\"XXL\",\"points\":200},{\"label\":\"XXXL\",\"points\":300}],\"releases\":[],\"sprints\":[],\"sprintCadenceWeeks\":2,\"themes\":[],\"_originRef\":\"fb000000-0000-4000-8000-000000000002\",\"_changeLog\":[{\"t\":1795168800,\"op\":\"create\",\"entity\":\"product\"}]}",
+    "rp:local:products_index": "[{\"id\":\"fb000000-0000-4000-8000-000000000001\",\"name\":\"Browser Alpha\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\"}]",
+    "rp_workspace_id": "fb000000-0000-4000-8000-000000000002",
+    "spert-theme": "dark",
+    "spert_firstRun_seen": "true",
+    "spert_map_hint_dismissed": "1",
+    "spert_tos_accepted_version": "10-26-2026"
+  },
+  "sessionStorage": {},
+  "notes": "Signed out, one product (as F1, no settings). The release's useSignInWithTosGate: signIn('google') opened the Terms dialog, onTosAccepted cached the acceptance (cacheTosAcceptance runs BEFORE the popup) and the popup rejected with auth/popup-blocked; nothing clears the cached acceptance. No session. spert-storage-mode is ABSENT (effective mode local): the app writes that key only on a mode switch or a sign-out, and this person never did either; add 'local' in the test if the variant with the key is wanted. uuids prefix fb000000."
+}

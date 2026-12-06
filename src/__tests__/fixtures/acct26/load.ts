@@ -10,7 +10,9 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-export type FixtureName = 'F1' | 'F2' | 'F3' | 'F5' | 'F6' | 'F7' | 'F8' | 'F9' | 'F13' | 'F13b' | 'F13c' | 'F14';
+export type FixtureName =
+  | 'F1' | 'F2' | 'F3' | 'F4' | 'F5' | 'F6' | 'F7' | 'F8' | 'F9' | 'F10' | 'F11' | 'F11b' | 'F12' | 'F13' | 'F13b'
+  | 'F13c' | 'F14';
 
 export interface Fixture {
   fixture: string;

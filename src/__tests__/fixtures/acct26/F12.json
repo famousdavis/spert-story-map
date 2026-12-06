@@ -1,0 +1,153 @@
+{
+  "fixture": "F12",
+  "release": "v0.61.0",
+  "commit": "ed151fe528be67080f6a01ce924fb87ac6b7f942",
+  "capturedBy": "/Users/william/Developer/acct26-evidence/Pilot-ACCT-SM/capture/scripts/v0.61.0-F12.test.tsx",
+  "planted": [],
+  "localStorage": {
+    "rp:local:product_fc000000-0000-4000-8000-000000000001": "{\"id\":\"fc000000-0000-4000-8000-000000000001\",\"name\":\"Browser Alpha\",\"description\":\"Browser product with an AI session (F12)\",\"createdAt\":\"2026-11-20T10:00:00.000Z\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\",\"schemaVersion\":2,\"sizeMapping\":[{\"label\":\"XS\",\"points\":5},{\"label\":\"S\",\"points\":10},{\"label\":\"M\",\"points\":20},{\"label\":\"L\",\"points\":40},{\"label\":\"XL\",\"points\":100},{\"label\":\"XXL\",\"points\":200},{\"label\":\"XXXL\",\"points\":300}],\"releases\":[{\"id\":\"fc000000-0000-4000-8000-000000000006\",\"name\":\"Browser release 1\",\"description\":\"\",\"order\":1}],\"sprints\":[],\"sprintCadenceWeeks\":2,\"themes\":[{\"id\":\"fc000000-0000-4000-8000-000000000003\",\"name\":\"Browser theme\",\"order\":1,\"color\":\"blue\",\"backboneItems\":[{\"id\":\"fc000000-0000-4000-8000-000000000004\",\"name\":\"Browser backbone\",\"description\":\"\",\"order\":1,\"ribItems\":[{\"id\":\"fc000000-0000-4000-8000-000000000005\",\"name\":\"Browser rib\",\"description\":\"\",\"order\":1,\"size\":\"M\",\"category\":\"core\",\"releaseAllocations\":[],\"progressHistory\":[],\"notes\":\"\"}]}]}],\"_originRef\":\"fc000000-0000-4000-8000-000000000002\",\"_changeLog\":[{\"t\":1795168800,\"op\":\"create\",\"entity\":\"product\"},{\"op\":\"add\",\"entity\":\"theme\",\"id\":\"fc000000-0000-4000-8000-000000000003\",\"t\":1795168800,\"seq\":\"fc000000-0000-4000-8000-000000000007\"},{\"op\":\"add\",\"entity\":\"backbone\",\"id\":\"fc000000-0000-4000-8000-000000000004\",\"t\":1795168800,\"seq\":\"fc000000-0000-4000-8000-000000000008\"},{\"op\":\"add\",\"entity\":\"rib\",\"id\":\"fc000000-0000-4000-8000-000000000005\",\"t\":1795168800,\"seq\":\"fc000000-0000-4000-8000-000000000009\"},{\"op\":\"add\",\"entity\":\"release\",\"id\":\"fc000000-0000-4000-8000-000000000006\",\"t\":1795168800,\"seq\":\"fc000000-0000-4000-8000-000000000010\"}]}",
+    "rp:local:products_index": "[{\"id\":\"fc000000-0000-4000-8000-000000000001\",\"name\":\"Browser Alpha\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\"}]",
+    "rp_workspace_id": "fc000000-0000-4000-8000-000000000002",
+    "spert-storage-mode": "cloud",
+    "spert-theme": "dark",
+    "spert_ai_session:fc000000-0000-4000-8000-000000000001": "{\"sessionId\":\"synthetic-session-browser-1\",\"productName\":\"Browser Alpha\",\"startedAt\":1795169100000}",
+    "spert_ai_session:fc000000-0000-4000-8000-000000000011": "{\"sessionId\":\"synthetic-session-account-1\",\"productName\":\"Account Beta\",\"startedAt\":1795252200000}",
+    "spert_firstRun_seen": "true",
+    "spert_map_hint_dismissed": "1",
+    "spert_tos_accepted_version": "10-26-2026"
+  },
+  "sessionStorage": {
+    "collapsed-releases:fc000000-0000-4000-8000-000000000001": "[\"fc000000-0000-4000-8000-000000000006\"]",
+    "collapsed-releases:fc000000-0000-4000-8000-000000000011": "[\"fc000000-0000-4000-8000-000000000015\"]",
+    "legend-open:fc000000-0000-4000-8000-000000000001": "false",
+    "legend-open:fc000000-0000-4000-8000-000000000011": "false",
+    "sizing-filter:fc000000-0000-4000-8000-000000000001": "{\"themeIds\":[\"fc000000-0000-4000-8000-000000000003\"],\"releaseIds\":[\"fc000000-0000-4000-8000-000000000006\"],\"hideLocked\":true}",
+    "sizing-filter:fc000000-0000-4000-8000-000000000011": "{\"themeIds\":[\"fc000000-0000-4000-8000-000000000012\"],\"releaseIds\":[\"fc000000-0000-4000-8000-000000000015\"],\"hideLocked\":true}"
+  },
+  "account": {
+    "spertstorymap_projects/fc000000-0000-4000-8000-000000000011": {
+      "name": "Account Beta",
+      "description": "Account product with an AI session (F12)",
+      "createdAt": "2026-11-21T09:00:00.000Z",
+      "updatedAt": "2026-11-21T09:00:00.000Z",
+      "schemaVersion": 2,
+      "sizeMapping": [
+        {
+          "label": "XS",
+          "points": 5
+        },
+        {
+          "label": "S",
+          "points": 10
+        },
+        {
+          "label": "M",
+          "points": 20
+        },
+        {
+          "label": "L",
+          "points": 40
+        },
+        {
+          "label": "XL",
+          "points": 100
+        },
+        {
+          "label": "XXL",
+          "points": 200
+        },
+        {
+          "label": "XXXL",
+          "points": 300
+        }
+      ],
+      "releases": [
+        {
+          "id": "fc000000-0000-4000-8000-000000000015",
+          "name": "Account release 1",
+          "description": "",
+          "order": 1
+        }
+      ],
+      "sprints": [],
+      "sprintCadenceWeeks": 2,
+      "themes": [
+        {
+          "id": "fc000000-0000-4000-8000-000000000012",
+          "name": "Account theme",
+          "order": 1,
+          "color": "blue",
+          "backboneItems": [
+            {
+              "id": "fc000000-0000-4000-8000-000000000013",
+              "name": "Account backbone",
+              "description": "",
+              "order": 1,
+              "ribItems": [
+                {
+                  "id": "fc000000-0000-4000-8000-000000000014",
+                  "name": "Account rib",
+                  "description": "",
+                  "order": 1,
+                  "size": "M",
+                  "category": "core",
+                  "releaseAllocations": [],
+                  "progressHistory": [],
+                  "notes": ""
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "_originRef": "uid-U",
+      "_changeLog": [
+        {
+          "t": 1795251600,
+          "op": "create",
+          "entity": "product"
+        },
+        {
+          "op": "add",
+          "entity": "theme",
+          "id": "fc000000-0000-4000-8000-000000000012",
+          "t": 1795251600,
+          "seq": "fc000000-0000-4000-8000-000000000016"
+        },
+        {
+          "op": "add",
+          "entity": "backbone",
+          "id": "fc000000-0000-4000-8000-000000000013",
+          "t": 1795251600,
+          "seq": "fc000000-0000-4000-8000-000000000017"
+        },
+        {
+          "op": "add",
+          "entity": "rib",
+          "id": "fc000000-0000-4000-8000-000000000014",
+          "t": 1795251600,
+          "seq": "fc000000-0000-4000-8000-000000000018"
+        },
+        {
+          "op": "add",
+          "entity": "release",
+          "id": "fc000000-0000-4000-8000-000000000015",
+          "t": 1795251600,
+          "seq": "fc000000-0000-4000-8000-000000000019"
+        }
+      ],
+      "owner": "uid-U",
+      "members": {
+        "uid-U": "owner"
+      }
+    },
+    "users/uid-U": {
+      "acceptedAt": "<serverTimestamp>",
+      "tosVersion": "10-26-2026",
+      "privacyPolicyVersion": "10-26-2026",
+      "authProvider": "google.com",
+      "appId": "spert-story-map"
+    }
+  },
+  "notes": "Browser product fc000000-0000-4000-8000-000000000001 (rp:local, with a theme, backbone, rib and release added through the release's productTransforms) and account product fc000000-0000-4000-8000-000000000011 (created by the release's createFirestoreDriver('uid-U').createProduct against src/__tests__/fixtures/mergeFieldsFirestore.ts; _originRef is the uid, as cloud mode passes it). Connect AI records spert_ai_session:<id> for both via writeSessionRecord (synthetic session ids; the sessions themselves are landing-page Firestore docs, not modelled). sessionStorage sizing-filter:/legend-open:/collapsed-releases: for both via writeSessionValue (the values useSessionState stores). Signed in Cloud at capture: spert-storage-mode cloud, acceptance cached, users/uid-U in account. Not written: spert_ai_consent and spert_ai_last_seq:<sessionId> (a real pairing writes both; add them if a test needs them). uuids prefix fc000000."
+}
