@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { runPerAccountPhase, type PerAccountInput } from '../../account/perAccount';
 import { runBootPhase } from '../../account/boot';
 import { readItem } from '../../account/browserItems';
-import { addDismissed, getRecord, holdUnsent, putRecord } from '../../account/records';
+import { addDismissed, getRecord, holdUnsent, putRecord, readMovedLine } from '../../account/records';
 import { BOOT_KEY, OLD_MODE_KEY } from '../../account/keys';
 import { accountLockName } from '../../account/lock';
 import { runLegacyMigration } from '../../lib/migrateLegacyKeys';
@@ -133,13 +133,22 @@ describe("resolving this uid's records", () => {
     expect(listed(r)).toEqual(['local:f1000000-0000-4000-8000-000000000003']);
   });
 
-  it('moved, item edited since (R1): the record goes, the item stays a candidate', async () => {
+  it('moved, item unchanged: its removal is added to the moved line (D19.1), dated by this phase', async () => {
+    seed('F1');
+    putRecord(U, 'local', A1, { accountId: 'acc-1', at: 1, fp: readItem(U, 'local', A1)?.fp ?? '', state: 'moved', name: 'Browser Alpha' });
+    expect(readMovedLine()).toBeNull();
+    await runPerAccountPhase({ ...input(), now: 5_000 });
+    expect(readMovedLine()).toEqual({ n: 1, at: 5_000 });
+  });
+
+  it('moved, item edited since (R1): the record goes, the item stays a candidate, and no moved line', async () => {
     seed('F1');
     putRecord(U, 'local', A1, { accountId: 'acc-1', at: 1, fp: 'an older fingerprint', state: 'moved', name: 'Browser Alpha' });
     const r = await runPerAccountPhase(input());
     expect(readItem(U, 'local', A1)).not.toBeNull();
     expect(getRecord(U, 'local', A1)).toBeNull();
     expect(listed(r)).toContain(`local:${A1}`);
+    expect(readMovedLine()).toBeNull();
   });
 
   it('kept or moved with the item gone: the record goes (L-20)', async () => {
@@ -148,6 +157,8 @@ describe("resolving this uid's records", () => {
     await runPerAccountPhase(input());
     expect(getRecord(U, 'local', 'gone-1')).toBeNull();
     expect(getRecord(U, 'held', 'gone-2')).toBeNull();
+    // Nothing left this browser here, so nothing is said.
+    expect(readMovedLine()).toBeNull();
   });
 
   it('pending: left for the retry, returned, and its item not listed', async () => {

@@ -6,7 +6,7 @@ import type { CloudRow } from '../lib/uploadRecognition';
 import { browserItems, readItem, removeBrowserItem, type BrowserItem, type UnreadableItem } from './browserItems';
 import { recogniseItems, type Recognition } from './recognise';
 import {
-  getDismissed, getRecord, listRecords, pendingForAnyUid, putRecord, removeRecord, type ListedRecord,
+  addMovedLine, getDismissed, getRecord, listRecords, pendingForAnyUid, putRecord, removeRecord, type ListedRecord,
 } from './records';
 import { BOOT_KEY, OLD_MODE_KEY, candidateKey, lsGet, lsKeys, lsRemove, readOldMode } from './keys';
 import { withAccountLock } from './lock';
@@ -19,7 +19,7 @@ import { withAccountLock } from './lock';
  * 1. Recognise every rp:local and held item with no record for this uid (recognise.ts); a recognised one gets a `kept`
  *    record for this uid (fingerprint now).
  * 2. Resolve this uid's records: a `moved` one whose item is present removes the item ONLY on a fingerprint match (K1,
- *    R1), else the record goes and the item is a candidate again; an item gone drops its `moved` or `kept` record
+ *    R1), and adds it to the moved line (D19.1), else the record goes and the item is a candidate again; an item gone drops its `moved` or `kept` record
  *    (L-20); a `pending` one is left for the move's retry (`upload.ts` `retryPendingMoves`), returned in `pending`.
  * 3. Candidates from all three sources alike (K4): readable (L-13); no `pending` record for ANY uid (L-05); no
  *    unchanged `kept` record for this uid; not recognised. "May already be in your account" and dismissed ones are
@@ -78,18 +78,27 @@ function recordRecognised(uid: string, items: BrowserItem[], rows: readonly Clou
   return found;
 }
 
-/** Step 2. Returns the `pending` records left for the retry. */
-function resolveRecords(uid: string): ListedRecord[] {
+/**
+ * Step 2. Returns the `pending` records left for the retry. A `moved` record that removes its item here (a page that
+ * closed before the result screen's Close) adds to the moved line, as a Close does (D19.1, P3: any removal by a move
+ * that did not keep it).
+ */
+function resolveRecords(uid: string, now: number): ListedRecord[] {
   const pending: ListedRecord[] = [];
+  let removed = 0;
   for (const r of listRecords(uid)) {
     if (r.rec.state === 'pending') {
       pending.push(r);
       continue;
     }
     const item = readItem(uid, r.src, r.id);
-    if (r.rec.state === 'moved' && item && item.fp === r.rec.fp) removeBrowserItem(uid, r.src, r.id);
+    if (r.rec.state === 'moved' && item && item.fp === r.rec.fp) {
+      removeBrowserItem(uid, r.src, r.id);
+      removed++;
+    }
     if (r.rec.state === 'moved' || !item) removeRecord(uid, r.src, r.id);
   }
+  if (removed > 0) addMovedLine(removed, now);
   return pending;
 }
 
@@ -141,7 +150,7 @@ export async function runPerAccountPhase(input: PerAccountInput): Promise<PerAcc
   return withAccountLock(uid, () => {
     const first = browserItems(uid);
     const found = recordRecognised(uid, first.items, input.rows, now);
-    const pending = resolveRecords(uid);
+    const pending = resolveRecords(uid, now);
     const { items, unreadable } = browserItems(uid); // again: step 2 may have removed items
     const candidates = toCandidates(uid, items, found);
     return {
