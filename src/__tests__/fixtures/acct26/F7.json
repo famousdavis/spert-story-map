@@ -1,0 +1,26 @@
+{
+  "fixture": "F7",
+  "release": "v0.61.0",
+  "commit": "ed151fe528be67080f6a01ce924fb87ac6b7f942",
+  "capturedBy": "/Users/william/Developer/acct26-evidence/Pilot-ACCT-SM/capture/scripts/v0.61.0-F7.test.tsx",
+  "planted": [
+    "rp:uid-U:product_x (invalid JSON, before the fold; the fold then moved its text to rp:uid-U:unreadable_product_x)",
+    "QuotaExceededError injected by a Storage.prototype.setItem spy"
+  ],
+  "localStorage": {
+    "rp:local:product_f5000000-0000-4000-8000-000000000001": "{\"id\":\"f5000000-0000-4000-8000-000000000001\",\"name\":\"U Alpha\",\"description\":\"Made signed in as uid-U, Local mode\",\"createdAt\":\"2026-11-10T10:00:00.000Z\",\"updatedAt\":\"2026-11-10T10:00:00.000Z\",\"schemaVersion\":2,\"sizeMapping\":[{\"label\":\"XS\",\"points\":5},{\"label\":\"S\",\"points\":10},{\"label\":\"M\",\"points\":20},{\"label\":\"L\",\"points\":40},{\"label\":\"XL\",\"points\":100},{\"label\":\"XXL\",\"points\":200},{\"label\":\"XXXL\",\"points\":300}],\"releases\":[],\"sprints\":[],\"sprintCadenceWeeks\":2,\"themes\":[],\"_originRef\":\"f5000000-0000-4000-8000-000000000002\",\"_changeLog\":[{\"t\":1794304800,\"op\":\"create\",\"entity\":\"product\"}]}",
+    "rp:local:products_index": "[{\"id\":\"f5000000-0000-4000-8000-000000000001\",\"name\":\"U Alpha\",\"updatedAt\":\"2026-11-10T10:00:00.000Z\"}]",
+    "rp:uid-U:preferences": "{\"projectOrder\":[\"f5000000-0000-4000-8000-000000000003\",\"f5000000-0000-4000-8000-000000000001\"],\"projectPrefs\":{\"f5000000-0000-4000-8000-000000000001\":{\"color\":\"purple\"},\"f5000000-0000-4000-8000-000000000003\":{\"archived\":true}},\"exportName\":\"Test Student U\",\"exportId\":\"T-0002\",\"suppressLocalStorageWarning\":true}",
+    "rp:uid-U:product_f5000000-0000-4000-8000-000000000003": "{\"id\":\"f5000000-0000-4000-8000-000000000003\",\"name\":\"U Beta\",\"description\":\"Made signed in as uid-U, Local mode\",\"createdAt\":\"2026-11-10T10:00:00.000Z\",\"updatedAt\":\"2026-11-10T10:00:00.000Z\",\"schemaVersion\":2,\"sizeMapping\":[{\"label\":\"XS\",\"points\":5},{\"label\":\"S\",\"points\":10},{\"label\":\"M\",\"points\":20},{\"label\":\"L\",\"points\":40},{\"label\":\"XL\",\"points\":100},{\"label\":\"XXL\",\"points\":200},{\"label\":\"XXXL\",\"points\":300}],\"releases\":[],\"sprints\":[],\"sprintCadenceWeeks\":2,\"themes\":[],\"_originRef\":\"f5000000-0000-4000-8000-000000000002\",\"_changeLog\":[{\"t\":1794304800,\"op\":\"create\",\"entity\":\"product\"}]}",
+    "rp:uid-U:products_index": "[{\"id\":\"f5000000-0000-4000-8000-000000000003\",\"name\":\"U Beta\",\"updatedAt\":\"2026-11-10T10:00:00.000Z\"}]",
+    "rp:uid-U:unreadable_product_x": "{\"id\":\"x\",\"name\":\"Corrupt Gamma\", <truncated",
+    "rp_workspace_id": "f5000000-0000-4000-8000-000000000002",
+    "spert-storage-mode": "local",
+    "spert-theme": "dark",
+    "spert_firstRun_seen": "true",
+    "spert_map_hint_dismissed": "1",
+    "spert_tos_accepted_version": "10-26-2026"
+  },
+  "sessionStorage": {},
+  "notes": "Seeded with F5.json (v0.56.0 a687368's own output: rp:uid-U:* signed-in Local store, two listed products, settings). Planted rp:uid-U:product_x = invalid JSON. Then v0.61.0's own foldLocalStore('uid-U') (jsdom has no navigator.locks, so the fold's 30 s fallback lock was taken and released). A setItem spy made the store \"full\" from the fold's first write of the second listed product (f5000000-0000-4000-8000-000000000003) onwards. Outcome {\"moved\":1,\"copies\":0,\"unreadable\":1,\"stopped\":true}: the unreadable key was set aside to rp:uid-U:unreadable_product_x (it was unlisted, so the index kept its two entries); the first listed product moved to rp:local and its rp:uid-U entry dropped; the second stays in rp:uid-U (S-e). rp:uid-U:preferences untouched (no copies). The fallback lock key was removed (removeItem is not affected by the spy). Clock 2026-11-22."
+}

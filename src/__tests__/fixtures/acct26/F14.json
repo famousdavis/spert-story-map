@@ -1,0 +1,16 @@
+{
+  "fixture": "F14",
+  "release": "none (planted)",
+  "commit": "none",
+  "capturedBy": "/Users/william/Developer/acct26-evidence/Pilot-ACCT-SM/capture/scripts/v0.61.0-F14.test.tsx",
+  "planted": [
+    "rp:zz:foo",
+    "spert_future"
+  ],
+  "localStorage": {
+    "rp:zz:foo": "x",
+    "spert_future": "y"
+  },
+  "sessionStorage": {},
+  "notes": "Both keys PLANTED: no release of Story Map writes either (sm-key-history.md: no key pattern matches). Combine with any other fixture; the test asserts both survive byte-for-byte and are never shown. Run in the v0.61.0 export only for the helper; no release code is involved."
+}

@@ -1,0 +1,19 @@
+{
+  "fixture": "F1",
+  "release": "v0.61.0",
+  "commit": "ed151fe528be67080f6a01ce924fb87ac6b7f942",
+  "capturedBy": "/Users/william/Developer/acct26-evidence/Pilot-ACCT-SM/capture/scripts/v0.61.0-F1.test.tsx",
+  "planted": [],
+  "localStorage": {
+    "rp:local:preferences": "{\"projectOrder\":[\"f1000000-0000-4000-8000-000000000003\",\"f1000000-0000-4000-8000-000000000001\"],\"projectPrefs\":{\"f1000000-0000-4000-8000-000000000001\":{\"color\":\"teal\"},\"f1000000-0000-4000-8000-000000000003\":{\"archived\":true}},\"exportName\":\"Test Student\",\"exportId\":\"T-0001\",\"suppressLocalStorageWarning\":true}",
+    "rp:local:product_f1000000-0000-4000-8000-000000000001": "{\"id\":\"f1000000-0000-4000-8000-000000000001\",\"name\":\"Browser Alpha\",\"description\":\"Synthetic product A (F1)\",\"createdAt\":\"2026-11-20T10:00:00.000Z\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\",\"schemaVersion\":2,\"sizeMapping\":[{\"label\":\"XS\",\"points\":5},{\"label\":\"S\",\"points\":10},{\"label\":\"M\",\"points\":20},{\"label\":\"L\",\"points\":40},{\"label\":\"XL\",\"points\":100},{\"label\":\"XXL\",\"points\":200},{\"label\":\"XXXL\",\"points\":300}],\"releases\":[],\"sprints\":[],\"sprintCadenceWeeks\":2,\"themes\":[],\"_originRef\":\"f1000000-0000-4000-8000-000000000002\",\"_changeLog\":[{\"t\":1795168800,\"op\":\"create\",\"entity\":\"product\"}]}",
+    "rp:local:product_f1000000-0000-4000-8000-000000000003": "{\"id\":\"f1000000-0000-4000-8000-000000000003\",\"name\":\"Browser Beta\",\"description\":\"Synthetic product B (F1)\",\"createdAt\":\"2026-11-20T10:00:00.000Z\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\",\"schemaVersion\":2,\"sizeMapping\":[{\"label\":\"XS\",\"points\":5},{\"label\":\"S\",\"points\":10},{\"label\":\"M\",\"points\":20},{\"label\":\"L\",\"points\":40},{\"label\":\"XL\",\"points\":100},{\"label\":\"XXL\",\"points\":200},{\"label\":\"XXXL\",\"points\":300}],\"releases\":[],\"sprints\":[],\"sprintCadenceWeeks\":2,\"themes\":[],\"_originRef\":\"f1000000-0000-4000-8000-000000000002\",\"_changeLog\":[{\"t\":1795168800,\"op\":\"create\",\"entity\":\"product\"}]}",
+    "rp:local:products_index": "[{\"id\":\"f1000000-0000-4000-8000-000000000001\",\"name\":\"Browser Alpha\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\"},{\"id\":\"f1000000-0000-4000-8000-000000000003\",\"name\":\"Browser Beta\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\"}]",
+    "rp_workspace_id": "f1000000-0000-4000-8000-000000000002",
+    "spert-theme": "dark",
+    "spert_firstRun_seen": "true",
+    "spert_map_hint_dismissed": "1"
+  },
+  "sessionStorage": {},
+  "notes": "Signed out, local mode (spert-storage-mode never written: the app writes it only on a switch). Two products made by createNewProduct and the local driver's createProduct (saveProductImmediate); settings through the local driver's writePreferences (per-field entries, flushed). rp_workspace_id written by getWorkspaceId inside createNewProduct. spert-theme by useDarkMode (toggled twice: dark), spert_firstRun_seen by FirstRunBanner's Got it, spert_map_hint_dismissed by MapCanvas's Dismiss. Clock fixed at 2026-11-20T10:00Z; crypto.randomUUID made deterministic (prefix f1000000)."
+}

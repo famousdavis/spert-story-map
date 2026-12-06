@@ -1,0 +1,19 @@
+{
+  "fixture": "F6",
+  "release": "v0.56.0",
+  "commit": "a687368ca3bc2b87f38c382ecc8ad39cb3efe937",
+  "capturedBy": "/Users/william/Developer/acct26-evidence/Pilot-ACCT-SM/capture/scripts/v0.56.0-F6.test.tsx",
+  "planted": [
+    "rp:uid-U:product_f6000000-0000-4000-8000-000000000004"
+  ],
+  "localStorage": {
+    "rp:uid-U:product_f6000000-0000-4000-8000-000000000004": "{\"id\":\"f6000000-0000-4000-8000-000000000004\",\"name\":\"U Orphan\",\"description\":\"Unlisted in rp:uid-U:products_index (planted key)\",\"createdAt\":\"2026-11-10T10:00:00.000Z\",\"updatedAt\":\"2026-11-10T10:00:00.000Z\",\"schemaVersion\":2,\"sizeMapping\":[{\"label\":\"XS\",\"points\":5},{\"label\":\"S\",\"points\":10},{\"label\":\"M\",\"points\":20},{\"label\":\"L\",\"points\":40},{\"label\":\"XL\",\"points\":100},{\"label\":\"XXL\",\"points\":200},{\"label\":\"XXXL\",\"points\":300}],\"releases\":[],\"sprints\":[],\"sprintCadenceWeeks\":2,\"themes\":[],\"_originRef\":\"f6000000-0000-4000-8000-000000000002\",\"_changeLog\":[{\"t\":1794304800,\"op\":\"create\",\"entity\":\"product\"}]}",
+    "rp_workspace_id": "f6000000-0000-4000-8000-000000000002",
+    "spert-storage-mode": "local",
+    "spert-theme": "dark",
+    "spert_firstRun_seen": "true",
+    "spert_map_hint_dismissed": "1"
+  },
+  "sessionStorage": {},
+  "notes": "As F5 (signed in as uid-U, Local, two listed products and settings under rp:uid-U), then ONE PLANTED key: rp:uid-U:product_<orphan> holding a product made by the release's createNewProduct but written directly so the index does not list it (v0.56.0 has no code path that writes an unlisted product key on purpose; in the field it arises from a lost debounced index write or an older tab). Then the release's own signOutCleanup (the Sign out button, active namespace uid-U, switchMode absent so it wrote spert-storage-mode 'local' directly): it removed the two LISTED products (clearAllLocalProducts walks the index), the index and rp:uid-U:preferences, and cleared spert_tos_accepted_version; the unlisted orphan survived. That surviving orphan is S-d. Firebase not configured, so no firebaseSignOut. uuids prefix f6000000."
+}

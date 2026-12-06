@@ -1,0 +1,27 @@
+{
+  "fixture": "F9",
+  "release": "v0.32.1",
+  "commit": "9dd80a77b3dd38c3334719ed9003709b224dba35",
+  "capturedBy": "/Users/william/Developer/acct26-evidence/Pilot-ACCT-SM/capture/scripts/v0.32.1-F9.test.tsx",
+  "planted": [
+    "rp_product_f9000000-0000-4000-8000-000000000004: object planted at v0.14.2's import shape (extra top-level legacyExtra), stored through v0.32.1's saveProductImmediate",
+    "rp_product_bad = invalid JSON, plus its rp_products_index entry",
+    "rp_products_index entry {id:\"ghost\"} with no rp_product_ghost key"
+  ],
+  "localStorage": {
+    "rp_app_preferences": "{\"exportName\":\"Test Student\",\"exportId\":\"T-0001\",\"projectOrder\":[\"f9000000-0000-4000-8000-000000000004\",\"f9000000-0000-4000-8000-000000000003\",\"f9000000-0000-4000-8000-000000000001\"],\"suppressLocalStorageWarning\":true}",
+    "rp_product_bad": "{\"id\":\"bad\",\"name\":\"Corrupt Epsilon\", <truncated",
+    "rp_product_f9000000-0000-4000-8000-000000000001": "{\"id\":\"f9000000-0000-4000-8000-000000000001\",\"name\":\"Old Alpha\",\"description\":\"Made signed in at v0.32.1 (F9)\",\"createdAt\":\"2026-04-10T10:00:00.000Z\",\"updatedAt\":\"2026-04-10T10:00:00.000Z\",\"schemaVersion\":2,\"sizeMapping\":[{\"label\":\"XS\",\"points\":5},{\"label\":\"S\",\"points\":10},{\"label\":\"M\",\"points\":20},{\"label\":\"L\",\"points\":40},{\"label\":\"XL\",\"points\":100},{\"label\":\"XXL\",\"points\":200},{\"label\":\"XXXL\",\"points\":300}],\"releases\":[],\"sprints\":[],\"sprintCadenceWeeks\":2,\"themes\":[],\"_originRef\":\"f9000000-0000-4000-8000-000000000002\",\"_changeLog\":[{\"t\":1775815200,\"op\":\"create\",\"entity\":\"product\"}]}",
+    "rp_product_f9000000-0000-4000-8000-000000000003": "{\"id\":\"f9000000-0000-4000-8000-000000000003\",\"name\":\"Old Beta\",\"description\":\"Made signed in at v0.32.1 (F9)\",\"createdAt\":\"2026-04-10T10:00:00.000Z\",\"updatedAt\":\"2026-04-10T10:00:00.000Z\",\"schemaVersion\":2,\"sizeMapping\":[{\"label\":\"XS\",\"points\":5},{\"label\":\"S\",\"points\":10},{\"label\":\"M\",\"points\":20},{\"label\":\"L\",\"points\":40},{\"label\":\"XL\",\"points\":100},{\"label\":\"XXL\",\"points\":200},{\"label\":\"XXXL\",\"points\":300}],\"releases\":[],\"sprints\":[],\"sprintCadenceWeeks\":2,\"themes\":[],\"_originRef\":\"f9000000-0000-4000-8000-000000000002\",\"_changeLog\":[{\"t\":1775815200,\"op\":\"create\",\"entity\":\"product\"}]}",
+    "rp_product_f9000000-0000-4000-8000-000000000004": "{\"id\":\"f9000000-0000-4000-8000-000000000004\",\"name\":\"Legacy Import Delta\",\"description\":\"Imported by a v0.14.2-era build; carries an unknown field\",\"createdAt\":\"2026-04-10T10:00:00.000Z\",\"updatedAt\":\"2026-04-10T10:00:00.000Z\",\"schemaVersion\":2,\"sizeMapping\":[{\"label\":\"XS\",\"points\":5},{\"label\":\"S\",\"points\":10},{\"label\":\"M\",\"points\":20},{\"label\":\"L\",\"points\":40},{\"label\":\"XL\",\"points\":100},{\"label\":\"XXL\",\"points\":200},{\"label\":\"XXXL\",\"points\":300}],\"releases\":[],\"sprints\":[],\"sprintCadenceWeeks\":2,\"themes\":[],\"_originRef\":\"aaaaaaaa-0000-4000-8000-00000000014a\",\"_changeLog\":[{\"t\":1771500000,\"op\":\"create\",\"entity\":\"product\"},{\"t\":1771600000,\"op\":\"import\",\"entity\":\"product\",\"source\":\"file\"}],\"legacyExtra\":{\"note\":\"a top-level field outside every later allowlist\",\"n\":1}}",
+    "rp_products_index": "[{\"id\":\"f9000000-0000-4000-8000-000000000001\",\"name\":\"Old Alpha\",\"updatedAt\":\"2026-04-10T10:00:00.000Z\"},{\"id\":\"f9000000-0000-4000-8000-000000000003\",\"name\":\"Old Beta\",\"updatedAt\":\"2026-04-10T10:00:00.000Z\"},{\"id\":\"f9000000-0000-4000-8000-000000000004\",\"name\":\"Legacy Import Delta\",\"updatedAt\":\"2026-04-10T10:00:00.000Z\"},{\"id\":\"bad\",\"name\":\"Corrupt Epsilon\",\"updatedAt\":\"2026-04-10T10:00:00.000Z\"},{\"id\":\"ghost\",\"name\":\"Missing Zeta\",\"updatedAt\":\"2026-04-10T10:00:00.000Z\"}]",
+    "rp_workspace_id": "f9000000-0000-4000-8000-000000000002",
+    "spert-storage-mode": "local",
+    "spert-theme": "dark",
+    "spert_firstRun_seen": "true",
+    "spert_map_hint_dismissed": "1",
+    "spert_tos_accepted_version": "04-05-2026"
+  },
+  "sessionStorage": {},
+  "notes": "v0.32.1 (last release before namespaces; not a git tag, commit 9dd80a7 \"chore(release): v0.32.1\"). UI keys; cacheTosAcceptance (TOS_VERSION at that release is '04-05-2026', a stale value for today); StorageProvider mounted with useAuth mocked to uid-U (v0.32.1 binds no namespace); switchMode('local'). Two products via the local driver -> rp_product_* / rp_products_index. Settings via the driver's savePreferences, whole objects spread over the stored one, as AppSettingsModal/ProductList did -> rp_app_preferences {exportName, exportId, projectOrder, suppressLocalStorageWarning}. Not present: _rp:migration-v1-done (v0.33.0 writes it). Product ids f9000000-…; legacy _changeLog entries have no seq (pre-v0.33.0 shape). Clock 2026-04-10."
+}
