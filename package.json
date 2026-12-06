@@ -1,7 +1,7 @@
 {
   "name": "spert-story-map",
   "private": true,
-  "version": "0.60.4",
+  "version": "0.61.0",
   "type": "module",
   "engines": {
     "node": "24.x"
@@ -20,6 +20,7 @@
     "verify:sync": "node scripts/verify-sync.mjs"
   },
   "dependencies": {
+    "@vercel/analytics": "2.0.1",
     "exceljs": "4.4.0",
     "firebase": "12.12.1",
     "react": "19.2.4",
