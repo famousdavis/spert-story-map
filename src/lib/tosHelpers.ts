@@ -51,17 +51,6 @@ export async function readTosAcceptance(uid: string): Promise<TosReadResult> {
 }
 
 /**
- * Check Firestore for ToS acceptance.
- * Returns true if the user has accepted the current version.
- *
- * ⚠️ A failed read is `false` here, indistinguishable from "not accepted". Kept for v0.61.0's
- * AuthProvider until the account provider replaces it; new code calls `readTosAcceptance`.
- */
-export async function isTosAcceptedInFirestore(uid: string): Promise<boolean> {
-  return (await readTosAcceptance(uid)) === 'current';
-}
-
-/**
  * Write ToS acceptance to Firestore, and THROW when it fails (v0.62.0: the account check shows
  * `spert/setup-failed` and keeps `tosPending` for a retry).
  * - If doc missing: write all fields including appId.

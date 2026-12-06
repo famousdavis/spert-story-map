@@ -8,6 +8,9 @@ import type { Product, ProductUpdater, UpdateOptions } from '../types';
 import { useStorage } from '../lib/StorageProvider';
 import { parseDate } from '../lib/formatDate';
 import { migrateCardColors } from '../lib/ribCardColors';
+import { isUnavailableError } from '../lib/firestoreErrors';
+import { browserOrHoldHas } from '../account/session';
+import { endBrowserAiSessions } from '../account/authSteps';
 
 const MAX_UNDO = 30;
 
@@ -15,14 +18,33 @@ interface ProductState {
   product: Product | null;
   lastSaved: Date | null;
   loading: boolean;
+  /** The account could not be reached for this product (§9.4, C7): the page shows the framed error and retries. */
+  unreachable?: boolean;
+}
+
+/**
+ * Where a refused load goes (§6.2, v0.62.0). An id this browser's store or a hold contains is a browser product the
+ * account does not have (signing in from inside it, a release-day URL): its Connect AI session ends and the page goes
+ * to the account's list, with NO notice. Anything else is a real revocation: today's access-denied notice.
+ */
+function leaveRefusedProduct(productId: string, navigate: (to: string, opts: object) => void): void {
+  if (browserOrHoldHas(productId)) {
+    endBrowserAiSessions();
+    navigate('/', { replace: true });
+    return;
+  }
+  navigate('/', { replace: true, state: { productAccessDenied: true } });
 }
 
 // `productId` may be undefined — it comes from useParams(), and every use of
 // it below is already inside an `if (productId && driver)` guard.
 export function useProduct(productId: string | undefined) {
   const { driver, mode, storageReady } = useStorage();
+  // Signed in and settled: the account's driver is in use (`mode` is 'cloud' exactly then, v0.62.0).
+  const signedIn = mode === 'cloud';
   const navigate = useNavigate();
   const [state, setState] = useState<ProductState>({ product: null, lastSaved: null, loading: true });
+  const [attempt, setAttempt] = useState(0);
   const undoStackRef = useRef<Product[]>([]);
   const redoStackRef = useRef<Product[]>([]);
   // Stable navigate ref so the loadProduct effect doesn't re-fire on every
@@ -65,7 +87,9 @@ export function useProduct(productId: string | undefined) {
         if (cancelled) return;
         const code = (err as { code?: string })?.code;
         if (code === 'permission-denied') {
-          navigateRef.current('/', { replace: true, state: { productAccessDenied: true } });
+          leaveRefusedProduct(productId, navigateRef.current);
+        } else if (isUnavailableError(err)) {
+          setState({ product: null, lastSaved: null, loading: false, unreachable: true });
         } else {
           // Stop the spinner so ProductLayout's `!loading && !product`
           // branch renders the "Product not found" fallback. We do NOT
@@ -76,8 +100,11 @@ export function useProduct(productId: string | undefined) {
         }
       });
     return () => { cancelled = true; };
-  }, [productId, driver, storageReady]);
+  }, [productId, driver, storageReady, attempt]);
   /* eslint-enable react-hooks/set-state-in-effect */
+
+  /** §9.4's retry, by itself (ProductLayout's `useAutoRetry`) or from "Try again". */
+  const retryLoad = useCallback(() => setAttempt(n => n + 1), []);
 
   // Subscribe to remote changes (cloud mode only).
   //
@@ -95,7 +122,7 @@ export function useProduct(productId: string | undefined) {
   // setState(null) (which we deliberately avoid here — no state change keeps
   // the previous render visible until navigation completes).
   useEffect(() => {
-    if (!storageReady || !driver || !productId || mode !== 'cloud') return;
+    if (!storageReady || !driver || !productId || !signedIn) return;
     let unsub: (() => void) | null = null;
     unsub = driver.onProductChange(
       productId,
@@ -113,23 +140,23 @@ export function useProduct(productId: string | undefined) {
         if (code === 'permission-denied') {
           unsub?.();
           unsub = null;
-          navigateRef.current('/', { replace: true, state: { productAccessDenied: true } });
+          leaveRefusedProduct(productId, navigateRef.current);
         }
       },
     );
     return () => { unsub?.(); };
-  }, [productId, driver, mode, storageReady]);
+  }, [productId, driver, signedIn, storageReady]);
 
   // A client's own save never reaches the listener above, so it is reported apart.
   // ⚠️ Only the time, never the product: replacing the product on your own save loses
   // an edit made while that save was on its way. See the note at `onProductChange`.
   useEffect(() => {
-    if (!storageReady || !driver || !productId || mode !== 'cloud') return;
+    if (!storageReady || !driver || !productId || !signedIn) return;
     return driver.onProductSaved((savedId, updatedAt) => {
       if (savedId !== productId) return;
       setState(prev => ({ ...prev, lastSaved: parseDate(updatedAt) }));
     });
-  }, [productId, driver, mode, storageReady]);
+  }, [productId, driver, signedIn, storageReady]);
 
   // Stable updater that only touches product
   const setProduct = useCallback((updater: ProductUpdater) => {
@@ -159,10 +186,10 @@ export function useProduct(productId: string | undefined) {
   const scheduleSave = useCallback((next: Product) => {
     if (!driver) return;
     driver.saveProduct(next);
-    if (mode !== 'cloud') {
+    if (!signedIn) {
       setState(prev => ({ ...prev, lastSaved: new Date() }));
     }
-  }, [driver, mode]);
+  }, [driver, signedIn]);
 
   // `resetHistory` clears undo and redo INSIDE the same updater that would push, so a push can
   // never land after the clear (v0.56.2, R101: DataSection's replace passes it).
@@ -250,6 +277,8 @@ export function useProduct(productId: string | undefined) {
   return {
     product: state.product,
     loading: state.loading,
+    unreachable: !!state.unreachable,
+    retryLoad,
     lastSaved: state.lastSaved,
     updateProduct,
     forceRefresh,

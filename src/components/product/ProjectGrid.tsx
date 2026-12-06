@@ -27,6 +27,8 @@ export interface GridProject extends TileProject {
   color: TileColor | undefined;
   archived: boolean;
   prefsDisabledReason: string | null;
+  /** v0.62.0 (§7.4): signed out, a copy kept in this browser after a move into an account. */
+  keptCopy?: boolean;
 }
 
 interface ProjectGridProps {
@@ -104,6 +106,7 @@ export default function ProjectGrid({
           isDropTarget={overId === p.id}
           color={p.color}
           archived={p.archived}
+          keptCopy={p.keptCopy ?? false}
           colorOpen={colorOpenFor === p.id}
           onColorOpenChange={open => onColorOpenChange(p.id, open)}
           onPickColor={color => onPickColor(p.id, color)}

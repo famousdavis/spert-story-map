@@ -2,8 +2,8 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
-import { useState } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useDarkMode } from '../../hooks/useDarkMode';
 import { framePlace, mainClass } from '../../lib/framePlace';
 import AppHeader from './AppHeader';
@@ -13,10 +13,14 @@ import AppSettingsModal from '../settings/AppSettingsModal';
 import AppAnnouncer from './AppAnnouncer';
 import InvitationBanner from '../ui/InvitationBanner';
 import AiTeardownBanner from '../ui/AiTeardownBanner';
-import TermsSignOutBanner from '../ui/TermsSignOutBanner';
-import LocalFoldBanner from '../ui/LocalFoldBanner';
 import FirstRunBanner from '../ui/FirstRunBanner';
 import LocalStorageCaution from '../ui/LocalStorageCaution';
+import { CandidatesLine, MovedLineNotice, SignOutNotice } from '../account/AccountNotices';
+import { RestoreTimeoutBody } from '../account/AccountBody';
+import AccountDialog from '../account/AccountDialog';
+import UploadDialog from '../account/UploadDialog';
+import { useAuth } from '../../lib/AuthProvider';
+import { notifyPath, setAccountNavigator } from '../../account/navigation';
 
 /**
  * The SPERT® Suite app frame (FRAME26, contract `spert-suite-docs/suite/frame/FRAME-CONTRACT.md`, v0.57.0), one
@@ -28,39 +32,61 @@ import LocalStorageCaution from '../ui/LocalStorageCaution';
  * Each page renders its own heading row and body into `main`. A product's page keeps everything product-scoped
  * (`ProductLayout`): its name, Saved, Connect AI and its own notices.
  *
- * The notices slot holds the app-wide notices in the suite's order (contract §6): the invitation, then the other
- * app-wide banners (a failed Connect AI teardown, a Terms sign-out, the Local store's fold), then the terms, then the
- * caution. Each hides itself, and the slot takes no space when it holds no element (the stylesheet's
- * `:not(:has(> *))`). A notice that belongs to one page (Products' or a product's) sits below that page's heading row.
+ * The notices slot holds the app-wide notices in the account contract's order (ACCOUNT-CONTRACT §11.1, v0.62.0): the
+ * invitation, the first-run banner, a Terms sign-out, a sign-out this page did not start, the local-storage caution,
+ * the moved line, the upload candidates line (Products only); then the Connect AI teardown banner. Each hides itself,
+ * and the slot takes no space when it holds no element (the stylesheet's `:not(:has(> *))`). A notice that belongs to
+ * one page (Products' or a product's) sits below that page's heading row.
+ *
+ * The account (v0.62.0): the frame also holds the Account and upload dialogs, the restore timeout's body (§9.1: the
+ * frame draws, only the body waits), and registers how the account goes to the Products page.
  *
  * The Map and Sizing run full bleed (X2) and have no footer (X5); inside a product the navigation row sticks (X3).
  *
  * `AppAnnouncer` is the app's own polite live region (v0.58.0): mounted once here, so a message sent just before a
  * route change (Load Sample's, which opens the Map) is still heard after it.
  */
+function useAccountNavigator(pathname: string) {
+  const navigate = useNavigate();
+  const pathRef = useRef(pathname);
+  useEffect(() => {
+    pathRef.current = pathname;
+    notifyPath(pathname);
+  }, [pathname]);
+  useEffect(() => {
+    setAccountNavigator({ path: () => pathRef.current, home: () => { if (pathRef.current !== '/') navigate('/'); } });
+    return () => setAccountNavigator(null);
+  }, [navigate]);
+}
+
 export default function AppShell() {
   const { pathname } = useLocation();
   const [showSettings, setShowSettings] = useState(false);
   const { theme, toggleTheme } = useDarkMode();
+  const { status, restoreTimedOut } = useAuth();
+  useAccountNavigator(pathname);
   const openSettings = () => setShowSettings(true);
   return (
     <div className="sf-app" data-sf="app">
       <a href="#main" className="sf-skip" data-sf="skip">Skip to main content</a>
-      <AppHeader theme={theme} onToggleTheme={toggleTheme} onOpenSettings={openSettings} />
+      <AppHeader theme={theme} onToggleTheme={toggleTheme} />
       <AppNav onOpenSettings={openSettings} />
       <div className="sf-col sf-notices" data-sf="notices">
         <InvitationBanner />
-        <AiTeardownBanner />
-        <TermsSignOutBanner />
-        <LocalFoldBanner />
         <FirstRunBanner />
+        <SignOutNotice />
         <LocalStorageCaution />
+        <MovedLineNotice />
+        {pathname === '/' && <CandidatesLine />}
+        <AiTeardownBanner />
       </div>
       <main id="main" className={mainClass(pathname)} data-sf="main">
-        <Outlet />
+        {status === 'restoring' && restoreTimedOut ? <RestoreTimeoutBody /> : <Outlet />}
       </main>
       {!framePlace(pathname).canvas && <AppFooter />}
       <AppSettingsModal open={showSettings} onClose={() => setShowSettings(false)} />
+      <AccountDialog />
+      <UploadDialog />
       <AppAnnouncer />
     </div>
   );

@@ -8,7 +8,7 @@ import {
   type OldMode,
 } from './keys';
 
-/** The fold's fallback lock expired after 30 s (foldFallbackLock.ts); an older one is a lock no tab still holds. */
+/** The fold's fallback lock expired after 30 s (v0.56.1's foldFallbackLock.ts, deleted in v0.62.0); an older one is a lock no tab still holds. */
 const FOLD_LOCK_TIMEOUT_MS = 30_000;
 
 /** Removes v0.56.1's fold lock only when it is a readable `{ts}` older than 30 s. A fresh one is left alone. */

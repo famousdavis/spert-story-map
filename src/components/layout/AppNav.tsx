@@ -54,7 +54,7 @@ interface AppNavProps {
  *
  * The current item carries `aria-current="page"`, which the frame's stylesheet draws as the underline; every other
  * item omits the attribute. A screen no item leads to (the changelog, the 404) marks none. Settings opens the app's
- * Settings dialog (Cloud Storage, Export Attribution, Notifications) and is never current.
+ * Settings dialog (Export Attribution, Notifications) and is never current.
  *
  * Inside a product the row sticks to the top of the window (`.sf-nav--sticky`, exception X3); the brand row and the
  * product's heading row scroll away.

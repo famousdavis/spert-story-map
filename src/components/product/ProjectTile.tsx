@@ -13,6 +13,7 @@ import { TILE_TINT, TILE_TINT_ARCHIVED } from './tile-color-styles';
 import { TileColorButton, TileColorPopover } from './ProjectColorControl';
 import { itemsLine, plansLine, warningLine, type TileFigures } from './tile-meta';
 import type { TileColor } from '../../lib/projectPrefs';
+import { KEPT_COPY_MARKER } from '../../lib/spert-account';
 
 /**
  * Why Delete is disabled for anyone but the owner (SPERT Forecaster's `OWNER_ONLY_DELETE_REASON`).
@@ -51,6 +52,8 @@ interface ProjectTileProps {
   color: TileColor | undefined;
   /** Archived by this person (v0.56.0): Forecaster's archived look, Unarchive always shown. */
   archived: boolean;
+  /** v0.62.0 (ACCOUNT-CONTRACT §7.4): signed out, a copy kept in this browser after a move: the marker line. */
+  keptCopy?: boolean;
   colorOpen: boolean;
   onColorOpenChange: (open: boolean) => void;
   /** Applies a colour; false when refused, and the popover puts its radio back. */
@@ -88,7 +91,7 @@ interface ProjectTileProps {
  */
 export default function ProjectTile({
   project: p, idBase, isShared, canEdit, canDelete, canLeave, leaving, showShare, isDragged, isDropTarget,
-  color, archived, colorOpen, onColorOpenChange, onPickColor, onArchive, onUnarchive, prefsDisabledReason, dragDisabledReason,
+  color, archived, keptCopy = false, colorOpen, onColorOpenChange, onPickColor, onArchive, onUnarchive, prefsDisabledReason, dragDisabledReason,
   onOpen, onShare, onExport, onEdit, onClone, onDelete, onLeave,
   onGripDragStart, onDragEnd, onDragOver, onDragLeave, onDrop,
 }: ProjectTileProps) {
@@ -150,6 +153,7 @@ export default function ProjectTile({
       {lines.map((line, n) => (
         <p key={n} id={lineIds[n]} className={META}>{line}</p>
       ))}
+      {keptCopy && <p className={META}>{KEPT_COPY_MARKER}</p>}
       {warning !== null && (
         <p id={lineIds[2]} className={META_WARN}>
           <span aria-hidden="true">⚠ </span>{warning}

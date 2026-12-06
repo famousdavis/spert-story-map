@@ -408,26 +408,6 @@ export function writePreferences(entries: readonly PrefEntry[], ns?: string): vo
   prefsTimers[key] = setTimeout(() => writePendingPrefs(key), 200);
 }
 
-/**
- * Remove the export name and identifier from a person's stored settings, synchronously, and keep
- * the rest (v0.56.1, R-2). Direct, not through `writePreferences`: a driver swap cancels pending
- * entries, and sign-out swaps the driver.
- */
-export function removeExportIdentity(ns: string): void {
-  const key = preferencesKeyFor(ns);
-  try {
-    const stored = immediatelyLoad(key);
-    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return;
-    const rest = { ...(stored as Record<string, unknown>) };
-    if (!('exportName' in rest) && !('exportId' in rest)) return;
-    delete rest.exportName;
-    delete rest.exportId;
-    localStorage.setItem(key, JSON.stringify(rest));
-  } catch (e) {
-    handleSaveError(e);
-  }
-}
-
 // Workspace identity — generated once per browser, persists across sessions
 export function getWorkspaceId(): string {
   let id = localStorage.getItem(STORAGE_KEYS.WORKSPACE_ID);

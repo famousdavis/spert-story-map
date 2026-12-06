@@ -5,11 +5,14 @@
 import type { ReactNode } from 'react';
 import { useInvitationLanding, type InvitationState } from '../../hooks/useInvitationLanding';
 import { useAuth } from '../../lib/AuthProvider';
-import { useStorage } from '../../lib/StorageProvider';
-import { useSignInWithTosGate } from '../../hooks/useSignInWithTosGate';
 import { claimedElsewhereMessage } from '../../lib/claimWording';
-import TosConsentModal from '../settings/TosConsentModal';
 import { GoogleIcon, MicrosoftIcon } from '../auth/AuthProviderLogos';
+import { useSignIn } from '../account/useSignIn';
+import Segments from '../account/Segments';
+import { SM_WORDS } from '../../account/words';
+import {
+  NO_FIREBASE_TEXT, SIGN_IN_WITH_GOOGLE, SIGN_IN_WITH_MICROSOFT, SIGNING_IN, invitationSignedOutText,
+} from '../../lib/spert-account';
 
 const CLAIMING_MESSAGE = 'Verifying invitation…';
 
@@ -43,10 +46,12 @@ const COLOR: Record<Shown, BannerColor> = {
  *
  * One frame notice for every visible state (v0.59.3, WI-3), its variant following the state:
  *
- *   unavailable        — `--caution`, no Firebase in this build
- *   invited            — `--info`, `pre_auth` signed out, with the sign-in buttons
+ *   unavailable        — `--caution`, no Firebase in this build (the module's NO_FIREBASE_TEXT)
+ *   invited            — `--info`, `pre_auth` signed out: the module's `invitationSignedOutText` and the two
+ *                        sign-in buttons, through the ONE sign-in hook the Account dialog uses (T11: the Terms
+ *                        gate and every failure's words from the module)
  *   claiming           — `--info`, "Verifying invitation…" (also `pre_auth` signed in, R10)
- *   claimed            — `--success`, "You now have access to: …"; in local mode the Settings hint
+ *   claimed            — `--success`, "You now have access to: …"
  *   claimed_elsewhere  — `--success`, the claim landed in another SPERT app
  *   failed             — `--caution`, the hook's `failureMessage`
  *
@@ -56,56 +61,43 @@ const COLOR: Record<Shown, BannerColor> = {
  */
 export default function InvitationBanner() {
   const { state, claimedNames, claimedElsewhereApps, failureMessage, dismiss } = useInvitationLanding();
-  const { user, firebaseAvailable } = useAuth();
-  const { mode } = useStorage();
-  const tos = useSignInWithTosGate();
+  const { user, firebaseAvailable, status } = useAuth();
+  const signIn = useSignIn();
 
-  if (state === 'idle') return null;
+  // While a session restores, a waiting invitation shows nothing until the account settles.
+  if (state === 'idle' || (state === 'pre_auth' && status === 'restoring')) return null;
 
   const shown = shownFor(state, user !== null, firebaseAvailable);
   let content: ReactNode;
   switch (shown) {
     case 'unavailable':
-      content = (
-        <p>
-          Cloud sign-in is unavailable in this build.
-        </p>
-      );
+      content = <p>{NO_FIREBASE_TEXT}</p>;
       break;
     case 'invited':
       content = (
         <>
-          <p className="font-medium">
-            You've been invited to collaborate in SPERT Story Map.
-          </p>
-          <p className="mb-3">
-            Sign in to accept the invitation.
-          </p>
+          <p className="mb-3"><Segments value={invitationSignedOutText(SM_WORDS)} /></p>
           {/* max-w-md prevents expansion in wide containers (Lesson 34) */}
           <div className="max-w-md flex gap-3">
             <button
-              onClick={() => tos.signIn('google')}
-              className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white rounded transition-colors"
+              type="button"
+              onClick={() => void signIn.signIn('google')}
+              disabled={signIn.busy !== null}
+              className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white rounded transition-colors disabled:opacity-50"
             >
-              <GoogleIcon /> Sign in with Google
+              <GoogleIcon /> {signIn.busy === 'google' ? SIGNING_IN : SIGN_IN_WITH_GOOGLE}
             </button>
             <button
-              onClick={() => tos.signIn('microsoft')}
-              className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white rounded transition-colors"
+              type="button"
+              onClick={() => void signIn.signIn('microsoft')}
+              disabled={signIn.busy !== null}
+              className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white rounded transition-colors disabled:opacity-50"
             >
-              <MicrosoftIcon /> Sign in with Microsoft
+              <MicrosoftIcon /> {signIn.busy === 'microsoft' ? SIGNING_IN : SIGN_IN_WITH_MICROSOFT}
             </button>
           </div>
-          {tos.authError && (
-            <p className="text-xs text-red-500 dark:text-red-400 mt-2">{tos.authError}</p>
-          )}
-          {/* TosConsentModal: fixed inset-0 z-50 — layout-safe to nest here */}
-          {tos.showTosConsent && (
-            <TosConsentModal
-              open
-              onClose={tos.onTosCancel}
-              onAccept={tos.onTosAccepted}
-            />
+          {signIn.error && (
+            <p role="alert" className="text-xs mt-2"><Segments value={signIn.error} /></p>
           )}
         </>
       );
@@ -115,16 +107,9 @@ export default function InvitationBanner() {
       break;
     case 'claimed':
       content = (
-        <>
-          <p className="font-medium">
-            You now have access to: {claimedNames.join(', ')}
-          </p>
-          {mode === 'local' && (
-            <p>
-              Switch to Cloud Storage in Settings to view {claimedNames.length > 1 ? 'them' : 'it'}.
-            </p>
-          )}
-        </>
+        <p className="font-medium">
+          You now have access to: {claimedNames.join(', ')}
+        </p>
       );
       break;
     case 'claimed_elsewhere':

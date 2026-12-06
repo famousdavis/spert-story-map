@@ -44,6 +44,7 @@ export interface FlushResult {
 let generation = 0;
 const entries = new Set<WriteEntry>();
 let debounceFlusher: (() => void) | null = null;
+let pendingPeek: (() => Product | null) | null = null;
 
 const sameTarget = (a: WriteEntry, b: WriteEntry) => a.kind === b.kind && a.productId === b.productId;
 
@@ -82,6 +83,25 @@ export function trackWrite<T>(
  */
 export function setDebounceFlusher(fn: (() => void) | null): void {
   debounceFlusher = fn;
+}
+
+/**
+ * The driver's product save still waiting out its debounce, WITHOUT sending it (v0.62.0). A sign-out this page did
+ * not start (§8.3), a Terms sign-out (§8.2) and a change of person hold it for the account: the session that would
+ * send it is gone or is someone else's, so it is read, never flushed. One slot, registered with the debounce flusher;
+ * `reset()` clears it.
+ */
+export function setPendingPeek(fn: (() => Product | null) | null): void {
+  pendingPeek = fn;
+}
+
+/** The product whose save is still debounced, or null. Never throws. */
+export function pendingDebounced(): Product | null {
+  try {
+    return pendingPeek?.() ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /** Every entry not yet resolved: pending and failed. */
@@ -140,4 +160,5 @@ export function reset(): void {
   generation++;
   entries.clear();
   debounceFlusher = null;
+  pendingPeek = null;
 }

@@ -55,6 +55,8 @@ type OwnerStatus = 'loading' | 'owner' | 'not-owner' | 'error';
 export default function ProjectSharingPanel({ productId, withSectionWrapper = false, productName, onLeft }: ProjectSharingPanelProps) {
   const { user } = useAuth();
   const { mode, driver } = useStorage();
+  // Sharing exists only signed in (v0.62.0: `mode` is 'cloud' exactly while a settled account driver is in use).
+  const signedIn = mode === 'cloud' && !!user;
 
   const [members, setMembers] = useState<Record<string, string> | null>(null);
   const [owner, setOwner] = useState<string | null>(null);
@@ -64,7 +66,7 @@ export default function ProjectSharingPanel({ productId, withSectionWrapper = fa
   // Load project members from Firestore.
   // ownerStatus advances loading → owner | not-owner | error based on outcome.
   useEffect(() => {
-    if (mode !== 'cloud' || !user || !productId || !getDb()) return;
+    if (!signedIn || !user || !productId || !getDb()) return;
     const currentUid = user.uid;
     let cancelled = false;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional load-state reset on dep change
@@ -93,12 +95,12 @@ export default function ProjectSharingPanel({ productId, withSectionWrapper = fa
     }
     load();
     return () => { cancelled = true; };
-  }, [mode, user, productId]);
+  }, [signedIn, user, productId]);
 
   // Render gates (cascade — first match wins). Non-cloud short-circuits before
   // status branches; loading and not-owner render nothing; error surfaces a
   // visible message inside the optional Section wrapper.
-  if (mode !== 'cloud' || !user) return null;
+  if (!signedIn || !user) return null;
   if (ownerStatus === 'loading') return null;
   if (ownerStatus === 'not-owner') {
     // The gate is the `owner` field (ownerStatus), never the role: someone holding the role

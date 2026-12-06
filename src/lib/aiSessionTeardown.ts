@@ -20,9 +20,9 @@ import { listSessionRecords, listRecordedSessions } from './aiSessionRecords';
  * page, where the hook is not mounted, and sign-out can also be driven by an
  * auth-state change (another tab, a token that cannot refresh) that the hook
  * never sees. So the teardown lives here as a plain module function that reads
- * the session id from localStorage, and `signOutCleanup` (every explicit
- * sign-out) and `AuthProvider`'s auth-change handler (the cross-tab / token
- * paths) both call it. It mirrors `stopSession` → `teardown`: a LOCAL teardown
+ * the session id from localStorage, and the account's shared sign-out steps
+ * (`account/session.ts` `runSharedSteps`, every sign-out kind since v0.62.0)
+ * call it. It mirrors `stopSession` → `teardown`: a LOCAL teardown
  * (forget the session in this browser) plus the server `teardownAiSession`
  * Cloud Function (delete the relay session + its snapshot), following
  * Forecaster's sign-out wiring.
@@ -31,8 +31,8 @@ import { listSessionRecords, listRecordedSessions } from './aiSessionRecords';
  * every recorded session plus a legacy one from before v0.55.11.
  *
  * Idempotent: with no stored session id it is a no-op. Safe to call more than
- * once per sign-out (e.g. `signOutCleanup` then the auth-change handler) — the
- * second call finds the keys already gone and does nothing.
+ * once per sign-out — the second call finds the keys already gone and does
+ * nothing.
  *
  * Connect AI relay sessions are anonymous and browser-scoped; they do not
  * require a signed-in account (Connect AI works in local mode). Sign-out is one

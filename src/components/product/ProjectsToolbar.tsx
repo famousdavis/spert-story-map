@@ -23,6 +23,8 @@ const PRIMARY = `sf-btn ${TOOLBAR_BUTTON} ${TOOLBAR_PRIMARY}`;
 interface ProjectsToolbarProps {
   hasProjects: boolean;
   importDisabled: boolean;
+  /** New Product and Load Sample off (v0.62.0, §9.4: signed in and the account cannot be reached). */
+  createDisabled?: boolean;
   newProjectRef: React.RefObject<HTMLButtonElement | null>;
   onExportAll: () => void;
   onImport: () => void;
@@ -31,7 +33,7 @@ interface ProjectsToolbarProps {
 }
 
 export default function ProjectsToolbar({
-  hasProjects, importDisabled, newProjectRef, onExportAll, onImport, onLoadSample, onNewProject,
+  hasProjects, importDisabled, createDisabled = false, newProjectRef, onExportAll, onImport, onLoadSample, onNewProject,
 }: ProjectsToolbarProps) {
   return (
     <HeadingRow toolbar={(
@@ -44,11 +46,11 @@ export default function ProjectsToolbar({
           <ToolbarIcon d={TOOLBAR_ICON_PATHS.import} className={TOOLBAR_ICON_SECONDARY} />
           Import
         </button>
-        <button type="button" onClick={onLoadSample} className={SECONDARY}>
+        <button type="button" onClick={onLoadSample} disabled={createDisabled} className={SECONDARY}>
           <ToolbarIcon d={TOOLBAR_ICON_PATHS.sample} className={TOOLBAR_ICON_SECONDARY} />
           Load Sample
         </button>
-        <button type="button" ref={newProjectRef} onClick={onNewProject} className={PRIMARY}>
+        <button type="button" ref={newProjectRef} onClick={onNewProject} disabled={createDisabled} className={PRIMARY}>
           <ToolbarIcon d={TOOLBAR_ICON_PATHS.plus} className={TOOLBAR_ICON_PRIMARY} />
           New Product
         </button>

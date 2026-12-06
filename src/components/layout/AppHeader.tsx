@@ -5,7 +5,7 @@
 import { Link } from 'react-router-dom';
 import type { ComponentProps } from 'react';
 import ThemeToggle from '../ui/ThemeToggle';
-import StorageStatusPill from '../ui/StorageStatusPill';
+import AccountChip from '../account/AccountChip';
 
 /** Story Map's tagline (v0.55.0's words), unchanged by the frame. */
 export const APP_TAGLINE = 'Plan and track agile product releases';
@@ -15,8 +15,6 @@ type ThemeMode = ComponentProps<typeof ThemeToggle>['theme'];
 interface AppHeaderProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
-  /** Opens the app's Settings dialog. The account chip calls it in every state. */
-  onOpenSettings: () => void;
 }
 
 /**
@@ -38,7 +36,7 @@ interface AppHeaderProps {
  * ⚠️ The space before "Story Map" is a text node of the title, OUTSIDE the gradient spans: inside a span, jsdom's
  * accessible-name computation trims it.
  */
-export default function AppHeader({ theme, onToggleTheme, onOpenSettings }: AppHeaderProps) {
+export default function AppHeader({ theme, onToggleTheme }: AppHeaderProps) {
   return (
     <header className="sf-bar">
       <div className="sf-col sf-bar-row">
@@ -52,7 +50,7 @@ export default function AppHeader({ theme, onToggleTheme, onOpenSettings }: AppH
         <p className="sf-tagline" data-sf="tagline">{APP_TAGLINE}</p>
         <div className="sf-utils" data-sf="utils">
           <ThemeToggle theme={theme} onToggle={onToggleTheme} />
-          <StorageStatusPill onClick={onOpenSettings} />
+          <AccountChip />
         </div>
       </div>
     </header>

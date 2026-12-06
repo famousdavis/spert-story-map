@@ -84,6 +84,11 @@ export function listRecords(uid: string): ListedRecord[] {
   return listUnder(uploadPrefix(uid)).filter(r => r.uid === uid);
 }
 
+/** Every readable upload record of every account (§9.3 reads it to drop `kept` records whose item is gone). */
+export function listAllRecords(): ListedRecord[] {
+  return listUnder(UPLOAD_PREFIX);
+}
+
 /** The records of every account for one browser item (each account's own record of it). */
 export function recordsForItem(src: UploadSource, id: string): ListedRecord[] {
   return listUnder(UPLOAD_PREFIX).filter(r => r.src === src && r.id === id);

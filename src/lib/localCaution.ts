@@ -12,16 +12,16 @@
  * writes no storage key, so sign-out has nothing to clean up.
  *
  * - `dismissed`: "Got it" was pressed during this page load.
- * - `suppressed`: the Settings switch's latest value and the storage driver it
- *   was saved through, or `null` until the switch is used. The caution needs it
- *   because preferences save after a 200 ms debounce, so re-reading them
- *   straight after a toggle returns the old value. It applies only while that
- *   driver is current: a different driver reads its own preferences.
+ * - `suppressed`: the Settings switch's latest value, or `null` until the switch
+ *   is used. The caution needs it because preferences save after a 200 ms
+ *   debounce, so re-reading them straight after a toggle returns the old value.
+ *   Since v0.62.0 the switch is a browser setting (`rp:local:preferences`) in
+ *   every state, so one value serves every page.
  */
 
 export interface LocalCautionState {
   dismissed: boolean;
-  suppressed: { value: boolean; driver: unknown } | null;
+  suppressed: { value: boolean } | null;
 }
 
 const INITIAL: LocalCautionState = { dismissed: false, suppressed: null };
@@ -50,9 +50,9 @@ export function dismissLocalCaution(): void {
   set({ dismissed: true });
 }
 
-/** The Settings switch changed, saved through `driver`: `true` turns the caution off. */
-export function setLocalCautionSuppressed(value: boolean, driver: unknown): void {
-  set({ suppressed: { value, driver } });
+/** The Settings switch changed: `true` turns the caution off. */
+export function setLocalCautionSuppressed(value: boolean): void {
+  set({ suppressed: { value } });
 }
 
 /** A page load, for tests. */

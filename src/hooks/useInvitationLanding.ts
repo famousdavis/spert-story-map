@@ -4,9 +4,8 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../lib/AuthProvider';
-import { useStorage } from '../lib/StorageProvider';
 import { INVITATIONS_ENABLED } from '../lib/featureFlags';
-import { loadProductIndex } from '../lib/storage';
+import { INVITE_TOKEN_KEY, hasInviteToken as hasInviteKey, clearInviteToken as consumeInviteKey } from '../account/inviteToken';
 import { THIS_APP_ID, UNTITLED, appDisplayName, describeClaimFailure } from '../lib/claimWording';
 import {
   INVITE_CLAIM_SETTLED_EVENT,
@@ -14,7 +13,7 @@ import {
   type SpertModelsChangedDetail,
 } from '../types';
 
-const SESSION_KEY = 'spert_invite_token';
+const SESSION_KEY = INVITE_TOKEN_KEY;
 const CLAIM_GRACE_MS = 30_000;
 
 export type InvitationState = 'idle' | 'pre_auth' | 'claiming' | 'claimed' | 'claimed_elsewhere' | 'failed';
@@ -51,27 +50,16 @@ export function fileClaimedRows(rows: ClaimedRows): ClaimFiling | null {
   return { state: 'claimed_elsewhere', apps: [...new Set(rows.map((r) => appDisplayName(r.appId)))] };
 }
 
-/** The sign-in edges: pre_auth → claiming on sign-in; claiming → idle on sign-out (R2). Anything else stays. */
-export function authEdge(state: InvitationState, signedIn: boolean): 'claiming' | 'idle' | null {
+/**
+ * The sign-in edges: pre_auth → claiming on sign-in; claiming → back on sign-out (R2, narrowed in v0.62.0). The
+ * account clears the token at a sign-out by choice and at a change of person, and keeps it at every other sign-out
+ * (ACCOUNT-CONTRACT §10): with the token still there the banner returns to `pre_auth`, without it to `idle`. This hook
+ * never consumes the token on a sign-out. Anything else stays.
+ */
+export function authEdge(state: InvitationState, signedIn: boolean, tokenKept: boolean): 'claiming' | 'pre_auth' | 'idle' | null {
   if (state === 'pre_auth' && signedIn) return 'claiming';
-  if (state === 'claiming' && !signedIn) return 'idle';
+  if (state === 'claiming' && !signedIn) return tokenKept ? 'pre_auth' : 'idle';
   return null;
-}
-
-function hasInviteKey(): boolean {
-  try {
-    return sessionStorage.getItem(SESSION_KEY) !== null;
-  } catch {
-    return false;
-  }
-}
-
-function consumeInviteKey(): void {
-  try {
-    sessionStorage.removeItem(SESSION_KEY);
-  } catch {
-    // sessionStorage unavailable — nothing to consume.
-  }
 }
 
 /**
@@ -101,13 +89,12 @@ function consumeInviteKey(): void {
  */
 export function useInvitationLanding(): UseInvitationLandingResult {
   const { user, firebaseAvailable } = useAuth();
-  const { mode, switchMode } = useStorage();
   // Lazy useState initializer (Lesson 66). React 19 + Vite SPA — no SSR
   // justification for setState-in-effect. On first render we read
   // SESSION_KEY synchronously and seed 'pre_auth' if a token has already
   // been captured (re-mount / navigate case). Effect 1 still runs to handle
   // fresh page loads with `?invite=` and to perform side effects (URL
-  // strip, sessionStorage write, mode flip) the initializer can't.
+  // strip, sessionStorage write) the initializer can't.
   const [state, setState] = useState<InvitationState>(() => {
     if (typeof window === 'undefined') return 'idle';
     if (!INVITATIONS_ENABLED) return 'idle';
@@ -123,10 +110,11 @@ export function useInvitationLanding(): UseInvitationLandingResult {
   // fired first. The sentence is derived at render (describeClaimFailure).
   const [settled, setSettled] = useState<InviteClaimSettledDetail | null>(null);
 
-  // Effect 1 — capture ?invite= on mount; strip URL; auto-flip storage mode.
-  // Cannot collapse into the lazy initializer: this effect performs DOM side
-  // effects (history.replaceState), sessionStorage writes, and a possible
-  // switchMode() — none of which belong in a render-phase initializer.
+  // Effect 1 — capture ?invite= on mount; strip URL. Cannot collapse into the
+  // lazy initializer: this effect performs DOM side effects (history.replaceState)
+  // and sessionStorage writes, which do not belong in a render-phase initializer.
+  // The empty-browser auto-switch to cloud storage is gone (v0.62.0, ACCOUNT-CONTRACT
+  // §10): there is no storage mode; signing in is what shows the account.
   // deps intentionally [] — mount-only landing capture.
   /* eslint-disable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps -- mount-only landing capture; setState transitions UI state from URL after side effects */
   useEffect(() => {
@@ -140,15 +128,6 @@ export function useInvitationLanding(): UseInvitationLandingResult {
     url.searchParams.delete('invite');
     history.replaceState(null, '', url.pathname + url.search + url.hash);
     if (!firebaseAvailable) return;
-    // Auto-flip to cloud only when no local projects exist (Lesson 28).
-    // AHP reference omits this gate — verified and confirmed; Story Map adds it.
-    // Explicit 'local' override — at landing time the user is unauthenticated
-    // so the active namespace is already 'local', but be explicit so this
-    // does not silently break if a future change reorders provider mount.
-    const localProjectCount = loadProductIndex('local').length;
-    if (localProjectCount === 0 && mode !== 'cloud') {
-      switchMode('cloud');
-    }
     setState('pre_auth');
   }, []);
 
@@ -168,14 +147,14 @@ export function useInvitationLanding(): UseInvitationLandingResult {
   }, [firebaseAvailable, state]);
 
   // Effect 3 — the sign-in edges (authEdge): pre_auth → claiming when `user`
-  // is set; claiming → idle, consuming the key, when `user` goes null
-  // (sign-out mid-claim, R2), so the next person in this tab inherits nothing.
-  // A discrete state-machine edge driven by sign-in / sign-out.
+  // is set; claiming → pre_auth or idle when `user` goes null (sign-out
+  // mid-claim, R2), by whether the account kept the token. The account alone
+  // clears it at a sign-out (by choice, or a change of person), so the next
+  // person in this tab inherits nothing. A discrete state-machine edge.
   useEffect(() => {
     if (!INVITATIONS_ENABLED) return;
-    const next = authEdge(state, user !== null);
+    const next = authEdge(state, user !== null, hasInviteKey());
     if (next === null) return;
-    if (next === 'idle') consumeInviteKey();
     setState(next);
   }, [state, user]);
   /* eslint-enable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps */

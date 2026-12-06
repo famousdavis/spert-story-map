@@ -27,7 +27,7 @@ import { stripTransient } from './productStrip';
 import { projectsMembersQuery } from './projectsMembersQuery';
 import { addEntry, applyEntries, buildMaskedWrite, type PrefEntry } from './prefEntries';
 import { callRevokeInvite, callResendInvite } from './callables';
-import { setDebounceFlusher, trackWrite } from '../account/writeRegistry';
+import { setDebounceFlusher, setPendingPeek, trackWrite } from '../account/writeRegistry';
 
 /**
  * The CURRENT Firestore instance (`getDb()`, read at every call: v0.62.0 replaces it at a sign-out),
@@ -154,7 +154,7 @@ export function createFirestoreDriver(uid: string): StorageDriver {
   const prefsInFlight = new Set<PrefEntry[]>();
 
   // Active onSnapshot unsubscribers (audit L3), each with its product id. Tracked centrally so
-  // signOutCleanup can detach all listeners before credential revocation, and a Leave can detach
+  // the sign-out steps can detach all listeners before credential revocation, and a Leave can detach
   // the left product's (v0.60.3).
   const activeListeners = new Map<() => void, string>();
 
@@ -815,7 +815,7 @@ export function createFirestoreDriver(uid: string): StorageDriver {
 
     /**
      * Detach every active onProductChange subscription. Called by
-     * signOutCleanup before credentials are revoked so listeners do not
+     * the sign-out steps (account/session.ts) before credentials are revoked so listeners do not
      * fire `permission-denied` errors against a logged-out auth state.
      * Safe to call multiple times — the wrapped unsubscribers are
      * idempotent. (Audit L3.)
@@ -1005,5 +1005,6 @@ export function createFirestoreDriver(uid: string): StorageDriver {
   };
   // A sign-out's flush hands this driver's waiting save to the SDK first (writeRegistry.ts).
   setDebounceFlusher(() => driver.flushPendingSaves());
+  setPendingPeek(() => productPending);
   return driver;
 }

@@ -5,7 +5,7 @@
 /**
  * Single-slot registry for the active driver's teardown callback.
  *
- * Decouples sign-out cleanup from React context — signOutCleanup no longer
+ * Decouples sign-out cleanup from React context — the sign-out steps (account/session.ts) do not
  * needs the live driver reference because StorageProvider registers a
  * teardown function whenever it creates/swaps drivers. AuthProvider's three
  * sign-out paths (UI sign-out, ToS-failure stale, ToS-failure error) can

@@ -8,7 +8,7 @@ import { lockFallbackKey } from './keys';
  * The per-account lock (ACCT26 K3, BUILD-SPEC §5, §6): the per-account phase and each item's move run under it, so two
  * tabs never recognise, resolve or move the same account's items at once. Web Locks where the browser has them
  * (exclusive across the origin's tabs); otherwise a timestamp key in localStorage, modelled on the fold's fallback
- * (`lib/foldFallbackLock.ts`): wait while another holder's key is under 30 s old, then take it.
+ * (v0.56.1's `lib/foldFallbackLock.ts`, deleted in v0.62.0): wait while another holder's key is under 30 s old, then take it.
  */
 
 /** The Web Lock's name, per account. */

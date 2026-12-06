@@ -93,6 +93,7 @@ export function useImportState(
 
     // Cloud readiness gate — defense-in-depth inside the hook so future callers
     // that omit the button-disabled guard cannot bypass it.
+    // Signed in (`mode` is 'cloud' exactly then, v0.62.0): wait for the account's list.
     if (mode === 'cloud' && !cloudDataLoaded) {
       setPhase({ tag: 'error', message: 'Cloud products are still loading. Please wait a moment and try again.' });
       return;
