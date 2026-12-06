@@ -164,6 +164,19 @@ describe('T5: D10, once per browser (K2, R5)', () => {
     expect(uploadDialog()?.textContent).toContain(FIRST_VISIT);
   });
 
+  it('an invitation token at the settle, its claim answered before the list arrives: still neither opened nor consumed', async () => {
+    await v061SignedInLocal();
+    seedBrowserProduct('b1', 'Mine from before');
+    await seedAcceptanceRecord(h, U.uid);
+    sessionStorage.setItem(INVITE_KEY, 'tok-1');
+    h.callableGate = null; // the claim answers at once and the banner consumes the token before the list read
+    sessionHeldBy(h, U);
+    await loadPage(h);
+    expect(chipName()).toBe('Signed in as Rem. Open account.');
+    expect(uploadDialog()).toBeNull();
+    expect(localStorage.getItem(OLD_MODE_KEY)).toBe('local-signed-in');
+  });
+
   it('not restored with the hint and no rp:{uid} key (C2-07): consumed, not opened', async () => {
     await v061SignedInLocal();
     seedBrowserProduct('b1', 'Somebody else');

@@ -10,7 +10,7 @@ import { claimPendingInvitationsAndNotify } from './claimPendingInvitations';
 import { cacheTosAcceptance, isPendingCurrentFor, isTosAcceptedLocally, setTosPending } from './tosHelpers';
 import { announceApp } from './appAnnouncer';
 import { hasHint } from '../account/keys';
-import { clearInviteToken } from '../account/inviteToken';
+import { clearInviteToken, noteInviteTokenAtSettle } from '../account/inviteToken';
 import { goHome } from '../account/navigation';
 import { flush, holdable, outstanding, pendingDebounced, unholdable, type WriteEntry } from '../account/writeRegistry';
 import { cleanUpSignedOutLoad, holdForAccount, runSharedSteps, writeHint, type HoldOutcome } from '../account/session';
@@ -198,6 +198,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     reasonRef.current = null;
     lastUserRef.current = u;
     if (interactive) setTosPending(u.uid);
+    noteInviteTokenAtSettle();
     claimPendingInvitationsAndNotify(u);
     setUser(u);
     setStatus('signedIn');

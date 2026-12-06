@@ -17,6 +17,22 @@ export function hasInviteToken(): boolean {
   }
 }
 
+/**
+ * Whether a token was present when the last sign-in settled. The claim starts at the settle and the banner consumes the
+ * token when the claim answers, which can be before the account's first list arrives; the per-account phase and the
+ * offer must still treat that settle as an invitation (R5: the claim result shows first; D10 is neither opened nor
+ * consumed).
+ */
+let tokenAtSettle = false;
+
+export function noteInviteTokenAtSettle(): void {
+  tokenAtSettle = hasInviteToken();
+}
+
+export function inviteTokenAtSettle(): boolean {
+  return tokenAtSettle || hasInviteToken();
+}
+
 export function clearInviteToken(): void {
   try {
     sessionStorage.removeItem(INVITE_TOKEN_KEY);

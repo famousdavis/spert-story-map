@@ -8,7 +8,7 @@ import { useStorage } from '../lib/StorageProvider';
 import { runPerAccountPhase, type PerAccountResult } from '../account/perAccount';
 import { retryPendingMoves } from '../account/upload';
 import { addDismissed } from '../account/records';
-import { hasInviteToken } from '../account/inviteToken';
+import { inviteTokenAtSettle } from '../account/inviteToken';
 import { touchedIds } from '../account/touched';
 import { useAutoRetry } from '../account/retry';
 import type { CloudRow } from '../lib/uploadRecognition';
@@ -69,14 +69,14 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   /** The per-account phase, P1's retry, and the offer, once per settle (the account driver). */
   const settlePhase = useCallback(async (d: StorageDriver, forUid: string) => {
     phaseDoneForRef.current = d;
-    const first = await runPhase(forUid, hasInviteToken());
+    const first = await runPhase(forUid, inviteTokenAtSettle());
     const retried = await retryPendingMoves(forUid);
-    const result = retried.length > 0 ? { ...(await runPhase(forUid, hasInviteToken())), openOffer: first.openOffer } : first;
+    const result = retried.length > 0 ? { ...(await runPhase(forUid, inviteTokenAtSettle())), openOffer: first.openOffer } : first;
     if (latest.current.uid !== forUid) return;
     setPhase({ uid: forUid, result });
     const interactive = latest.current.interactiveSignIns > handledInteractiveRef.current;
     handledInteractiveRef.current = latest.current.interactiveSignIns;
-    const auto = result.openOffer === 'd10' || (interactive && !hasInviteToken() && probablyTheirs(result));
+    const auto = result.openOffer === 'd10' || (interactive && !inviteTokenAtSettle() && probablyTheirs(result));
     if (auto) {
       setDialogOpen(false);
       setUpload({ open: true, d10: result.openOffer === 'd10' });
