@@ -46,7 +46,17 @@ type Doc = Record<string, unknown>
 
 const isPlainObject = (v: unknown): v is Doc => typeof v === 'object' && v !== null && !Array.isArray(v)
 
-export function createMergeFieldsFirestore() {
+/**
+ * Optional rules (v0.62.0, ACCT26: `fakes/rulesFirestore.ts`). `guard` sees every write to the stored document, with
+ * the document before (null: absent) and after, and refuses it by returning an error; nothing is stored then.
+ * `readGuard` decides a getDoc made online; without it, a get of a missing project is refused, as before.
+ */
+export interface MergeFieldsRules {
+  guard?: (path: string, before: Doc | null, after: Doc) => Error | null
+  readGuard?: (path: string, data: Doc | null) => Error | null
+}
+
+export function createMergeFieldsFirestore(rules: MergeFieldsRules = {}) {
   const docs = new Map<string, Doc>()
   const sentinels = new Set<object>()
   const writes: { path: string; data: unknown; mask: string[][] | null }[] = []
@@ -67,6 +77,8 @@ export function createMergeFieldsFirestore() {
   }
   /** Every write to the stored document goes through here, so a cached copy follows this client's writes. */
   const store = (path: string, value: Doc) => {
+    const refused = rules.guard?.(path, docs.get(path) ?? null, value)
+    if (refused) throw refused
     docs.set(path, value)
     if (cache.has(path)) cache.set(path, structuredClone(value))
   }
@@ -194,7 +206,10 @@ export function createMergeFieldsFirestore() {
         if (!cache.has(ref.path)) return Object.assign(new Error('Failed to get document because the client is offline.'), { code: 'unavailable' })
         return snapshot(cache.get(ref.path) ?? null, true)
       }
-      if (ref.path.startsWith('spertstorymap_projects/') && !docs.has(ref.path)) return perm()
+      if (rules.readGuard) {
+        const denied = rules.readGuard(ref.path, docs.get(ref.path) ?? null)
+        if (denied) return denied
+      } else if (ref.path.startsWith('spertstorymap_projects/') && !docs.has(ref.path)) return perm()
       const data = docs.has(ref.path) ? structuredClone(docs.get(ref.path)!) : null
       cache.set(ref.path, data === null ? null : structuredClone(data))
       return snapshot(data, false)
