@@ -23,7 +23,7 @@ vi.mock('firebase/auth', () => ({ signOut: firebaseSignOutMock }));
 // db + functionsInstance non-null so the server teardown actually runs.
 vi.mock('../lib/firebase', () => ({
   auth: { currentUser: { uid: 'test-user' } },
-  db: { __fake: 'db' },
+  getDb: (() => { const d = { __fake: 'db' }; return () => d; })(),
   isFirebaseAvailable: true,
   functionsInstance: { __fake: 'functions' },
 }));

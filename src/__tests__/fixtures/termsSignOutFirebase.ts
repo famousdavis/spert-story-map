@@ -103,12 +103,17 @@ export function firestoreModule(s: FirebaseStub) {
       const docs = s.cloud.map(({ id, ...data }) => ({ id: String(id), data: () => ({ ...data }) }));
       return { docs, empty: docs.length === 0, size: docs.length, forEach: (cb: (d: unknown) => void) => docs.forEach(cb) };
     },
+    // v0.62.0: the list reads from the server (K7); the same answer here.
+    getDocsFromServer: async () => {
+      const docs = s.cloud.map(({ id, ...data }) => ({ id: String(id), data: () => ({ ...data }) }));
+      return { docs, empty: docs.length === 0, size: docs.length, forEach: (cb: (d: unknown) => void) => docs.forEach(cb) };
+    },
   };
 }
 
 export const firebaseModule = {
   auth: { fake: 'auth' },
-  db: { fake: 'db' },
+  getDb: (() => { const d = { fake: 'db' }; return () => d; })(),
   functionsInstance: null,
   isFirebaseAvailable: true,
 };

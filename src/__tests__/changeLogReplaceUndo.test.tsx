@@ -46,7 +46,7 @@ vi.mock('firebase/firestore', () => ({
     fn({ get: async () => docSnap('p1', storedDoc), set: (...a: unknown[]) => mockTxSet(...a) }),
   FieldPath: class { constructor(..._s: string[]) {} },
 }));
-vi.mock('../lib/firebase', () => ({ db: {}, isFirebaseAvailable: false, auth: null, functionsInstance: null }));
+vi.mock('../lib/firebase', () => ({ getDb: (() => { const d = {}; return () => d; })(), isFirebaseAvailable: false, auth: null, functionsInstance: null }));
 
 let storage: { driver: StorageDriver; mode: 'local' | 'cloud'; storageReady: boolean };
 vi.mock('../lib/StorageProvider', () => ({ useStorage: () => storage }));

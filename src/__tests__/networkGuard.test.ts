@@ -13,7 +13,7 @@ import { describe, it, expect } from 'vitest';
 import net from 'node:net';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { db, auth, functionsInstance, isFirebaseAvailable } from '../lib/firebase';
+import { getDb, auth, functionsInstance, isFirebaseAvailable } from '../lib/firebase';
 import { GUARDED_HOST, connectHosts, guardedConnections } from './setup/networkGuard';
 
 describe('Firebase is never configured in a test', () => {
@@ -25,7 +25,7 @@ describe('Firebase is never configured in a test', () => {
 
   it('so lib/firebase.ts builds no app: no database, no auth, no functions', () => {
     expect(isFirebaseAvailable).toBe(false);
-    expect(db).toBeNull();
+    expect(getDb()).toBeNull();
     expect(auth).toBeNull();
     expect(functionsInstance).toBeNull();
   });

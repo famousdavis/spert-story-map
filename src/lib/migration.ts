@@ -13,7 +13,7 @@
 import {
   doc, getDoc, setDoc, getDocFromServer, getDocsFromServer, FieldPath, deleteField,
 } from 'firebase/firestore';
-import { db } from './firebase';
+import { getDb } from './firebase';
 import type { Firestore } from 'firebase/firestore';
 import {
   loadProductIndex, loadProduct, loadPreferences,
@@ -28,8 +28,9 @@ import { MAX_PROJECT_PREFS, prefEntries, prefOf, sanitizeProjectPrefs, withStore
 import type { UserSettings } from '../types';
 import { indexCloud, findEarlierUpload, sharedOriginKeys, type CloudRow } from './uploadRecognition';
 
-/** Narrow the module-level `db` — see the identical helper in firestoreDriver. */
+/** The current instance, narrowed — see the identical helper in firestoreDriver. */
 function requireDb(): Firestore {
+  const db = getDb();
   if (!db) throw new Error('Cloud storage unavailable. Please try again.');
   return db;
 }

@@ -27,6 +27,7 @@ vi.mock('firebase/firestore', () => ({
   where: (...args: unknown[]) => ({ args }),
   getDoc: (...a: unknown[]) => mockGetDoc(...a),
   getDocs: (...a: unknown[]) => mockGetDocs(...a),
+  getDocsFromServer: (...a: unknown[]) => mockGetDocs(...a), // v0.62.0: the list reads from the server (K7)
   setDoc: vi.fn().mockResolvedValue(undefined),
   updateDoc: vi.fn().mockResolvedValue(undefined),
   deleteDoc: vi.fn().mockResolvedValue(undefined),
@@ -36,7 +37,7 @@ vi.mock('firebase/firestore', () => ({
   runTransaction: vi.fn(),
 }));
 
-vi.mock('../lib/firebase', () => ({ db: {} }));
+vi.mock('../lib/firebase', () => ({ getDb: (() => { const d = {}; return () => d; })() }));
 
 const { createFirestoreDriver } = await import('../lib/firestoreDriver');
 const { isGuardedLoad, dismissGuardedLoad } = await import('../lib/cloudLoadNotices');

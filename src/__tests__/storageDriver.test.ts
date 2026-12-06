@@ -24,7 +24,7 @@ vi.mock('../lib/storage', () => ({
 
 // Mock firebase.ts — prevent real Firebase initialization
 vi.mock('../lib/firebase', () => ({
-  db: null,
+  getDb: (() => { const d = null; return () => d; })(),
   auth: null,
   isFirebaseAvailable: false,
   functionsInstance: null,

@@ -6,7 +6,7 @@ import type { FirebaseApp } from 'firebase/app';
 import type { Firestore } from 'firebase/firestore';
 import type { Auth } from 'firebase/auth';
 import { initializeApp, getApps } from 'firebase/app';
-import { initializeFirestore, memoryLocalCache } from 'firebase/firestore';
+import { initializeFirestore, memoryLocalCache, terminate } from 'firebase/firestore';
 import { getAuth } from 'firebase/auth';
 import { getFunctions } from 'firebase/functions';
 
@@ -33,9 +33,43 @@ const app: FirebaseApp | null = isFirebaseConfigured
 // memoryLocalCache avoids stale security rule decisions that persist in IndexedDB
 // and cause "Missing or insufficient permissions" errors after rules change.
 // See ARCHITECTURE.md §21.5.
-export const db: Firestore | null = app
-  ? initializeFirestore(app, { localCache: memoryLocalCache() })
-  : null;
+const newInstance = (a: FirebaseApp): Firestore => initializeFirestore(a, { localCache: memoryLocalCache() });
+
+let currentDb: Firestore | null = app ? newInstance(app) : null;
+
+/**
+ * The CURRENT Firestore instance (v0.62.0, ACCT26 R4), or null when Firebase is not configured.
+ *
+ * ⚠️ Read it at the moment of use, every time, and never keep the result: `replaceFirestoreInstance`
+ * swaps it at a sign-out and at a change of person, and the old one then refuses every call with
+ * `failed-precondition` ("The client has already been terminated", R7 M2). A module-level `db`
+ * constant, or a `const database = getDb()` held across an `await`, would keep using it.
+ */
+export function getDb(): Firestore | null {
+  return currentDb;
+}
+
+/**
+ * Replace the Firestore instance with a new one, then terminate the old (ACCT26 R4, R7 M2/M3).
+ *
+ * Why: without it, a signed-out person's write still queued in the instance is SENT when they sign
+ * in again in the same page (R7 M3: measured on the emulator). A terminated instance never sends it.
+ *
+ * The swap is synchronous: `terminate()` unregisters the old instance from the app at once (it calls
+ * `_removeServiceInstance` before its first await; `@firebase/firestore` 4.14), so the
+ * `initializeFirestore` right after it builds a NEW instance rather than returning the old one, and
+ * every `getDb()` from here on sees the new one. Only then is the old one's shutdown awaited.
+ *
+ * ⚠️ A write promise of the old instance NEVER settles once it is terminated (R7 M3). Nothing may
+ * await one after this call: the sign-out's flush runs before it, bounded at 5 s.
+ */
+export async function replaceFirestoreInstance(): Promise<void> {
+  const old = currentDb;
+  if (!app || !old) return;
+  const terminating = terminate(old);
+  currentDb = newInstance(app);
+  await terminating;
+}
 
 export const auth: Auth | null = app ? getAuth(app) : null;
 

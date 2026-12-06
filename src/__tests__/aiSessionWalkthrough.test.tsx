@@ -33,7 +33,7 @@ vi.mock('firebase/functions', async () => {
   };
 });
 vi.mock('../lib/firebase', () => ({
-  db: { __db: true }, auth: null, functionsInstance: { __fns: true }, isFirebaseAvailable: true,
+  getDb: (() => { const d = { __db: true }; return () => d; })(), auth: null, functionsInstance: { __fns: true }, isFirebaseAvailable: true,
 }));
 const storage = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock('../lib/StorageProvider', () => ({ useStorage: () => storage.value }));

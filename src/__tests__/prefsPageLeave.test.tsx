@@ -13,7 +13,7 @@ import { render, act, cleanup } from '@testing-library/react';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-vi.mock('../lib/firebase', () => ({ db: null, auth: null, functionsInstance: null, isFirebaseAvailable: false }));
+vi.mock('../lib/firebase', () => ({ getDb: (() => { const d = null; return () => d; })(), auth: null, functionsInstance: null, isFirebaseAvailable: false }));
 vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, loading: false, firebaseAvailable: false }) }));
 
 import { StorageProvider, useStorage } from '../lib/StorageProvider';

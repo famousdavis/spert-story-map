@@ -10,7 +10,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const h = vi.hoisted(() => ({ fs: null as unknown as import('./rulesFirestore').RulesFirestore }));
-vi.mock('../../lib/firebase', () => ({ db: {}, auth: null, functionsInstance: null, isFirebaseAvailable: true }));
+vi.mock('../../lib/firebase', () => ({ getDb: (() => { const d = {}; return () => d; })(), auth: null, functionsInstance: null, isFirebaseAvailable: true }));
 vi.mock('firebase/firestore', async () => {
   const { createRulesFirestore } = await import('./rulesFirestore');
   h.fs ??= createRulesFirestore();

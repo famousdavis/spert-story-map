@@ -4,7 +4,7 @@
 
 import { doc, deleteDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
-import { db, functionsInstance } from './firebase';
+import { getDb, functionsInstance } from './firebase';
 import { SESSIONS_COL } from './firestoreCollections';
 import {
   AI_SESSION_ID_KEY, AI_CONSENT_KEY, AI_TEARDOWN_PENDING_KEY, AI_END_PENDING_KEY, AI_SESSION_KEY_PREFIX,
@@ -160,9 +160,10 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
  * `session_not_found`.
  */
 async function runServerTeardown(sessionId: string): Promise<boolean> {
-  // Capture the imports into locals so the non-null narrowing survives into the
-  // async closure below (a bare `db` would widen back to `Firestore | null`).
-  const database = db;
+  // Captured into a local so the non-null narrowing survives into the async
+  // closure below. Read once, here, at the moment of use (v0.62.0: the instance
+  // is replaced at a sign-out, which runs after this teardown).
+  const database = getDb();
   const fns = functionsInstance;
   if (!database || !fns) return false;
   // Offline: fail fast and deterministically rather than waiting on a request
@@ -217,7 +218,7 @@ export async function endAiSessionForSignOut(): Promise<AiSignOutTeardownResult>
   // failure would go silent, which is exactly what this change prevents. Only a
   // successful teardown/retry (below, or retryPendingAiTeardown) or the user's
   // Dismiss clears the marker.
-  if (!sessionIds.length || !db || !functionsInstance) {
+  if (!sessionIds.length || !getDb() || !functionsInstance) {
     return { attempted: false, serverOk: true };
   }
 
@@ -245,7 +246,7 @@ export async function retryPendingAiTeardown(): Promise<boolean> {
   await retryPendingSessionEnds();
   const sessionId = getPendingAiTeardownSessionId();
   if (!sessionId) return true;
-  if (!db || !functionsInstance) return false;
+  if (!getDb() || !functionsInstance) return false;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
   const ok = await runServerTeardown(sessionId);
   if (ok) clearPendingAiTeardown();
@@ -255,7 +256,7 @@ export async function retryPendingAiTeardown(): Promise<boolean> {
 /** Retry the silent list (B15). Each id leaves the list once its end succeeds. */
 async function retryPendingSessionEnds(): Promise<void> {
   const ids = readPendingSessionEnds();
-  if (!ids.length || !db || !functionsInstance) return;
+  if (!ids.length || !getDb() || !functionsInstance) return;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   const results = await Promise.all(ids.map(id => runServerTeardown(id)));
   const ended = ids.filter((_, i) => results[i]);

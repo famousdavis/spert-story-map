@@ -11,7 +11,7 @@ import {
   OAuthProvider,
 } from 'firebase/auth';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { auth, db, isFirebaseAvailable } from './firebase';
+import { auth, getDb, isFirebaseAvailable } from './firebase';
 import { claimPendingInvitationsAndNotify } from './claimPendingInvitations';
 import { signOutCleanup } from './signOutCleanup';
 import { endAiSessionForSignOut } from './aiSessionTeardown';
@@ -52,6 +52,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return onAuthStateChanged(auth, async (firebaseUser) => {
       setLoading(false);
 
+      const db = getDb();
       if (firebaseUser && db) {
         // A sign-in clears the notice of an earlier Terms sign-out (v0.55.16, R81); the
         // branches below set it again if this one fails too.
@@ -75,8 +76,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           );
           // Suite-wide profile: read by uid, for names and emails (MemberRow's fallback here, and
           // other SPERT apps). Invitees are found through Firebase Auth, not this document (landing v2.6.3).
+          // The current instance again, after the await (v0.62.0 replaces it at a sign-out).
           await setDoc(
-            doc(db, 'spertsuite_profiles', firebaseUser.uid),
+            doc(getDb() ?? db, 'spertsuite_profiles', firebaseUser.uid),
             { ...sanitizeForFirestore(profilePayload), updatedAt: serverTimestamp() },
             { merge: true },
           );

@@ -16,7 +16,7 @@ vi.mock('firebase/auth', () => ({
 // Mock firebase module — auth must be non-null for firebaseSignOut to fire.
 vi.mock('../lib/firebase', () => ({
   auth: { currentUser: { uid: 'test-user' } },
-  db: null,
+  getDb: (() => { const d = null; return () => d; })(),
   isFirebaseAvailable: true,
   functionsInstance: null,
 }));

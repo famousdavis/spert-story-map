@@ -16,7 +16,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('../lib/firebase', () => ({ db: {} }));
+vi.mock('../lib/firebase', () => ({ getDb: (() => { const d = {}; return () => d; })() }));
 
 import { importProductFromJSON } from '../lib/importExport';
 import { validateProduct } from '../lib/validateProduct';

@@ -3,7 +3,7 @@
 // See LICENSE file in the project root for full license text.
 
 import { collection, query, where, orderBy } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { getDb } from '../lib/firebase';
 import { AI_LAST_SEQ_PREFIX } from '../lib/aiConstants';
 import { SESSIONS_COL } from '../lib/firestoreCollections';
 
@@ -39,7 +39,7 @@ export function safeParseConsent(raw: string | null): { version?: number; read?:
 /** Build the ordered ops subscription query for seq > afterSeq. */
 export function buildOpsQuery(sessionId: string, afterSeq: number) {
   return query(
-    collection(db!, SESSIONS_COL, sessionId, 'ops'),
+    collection(getDb()!, SESSIONS_COL, sessionId, 'ops'),
     where('seq', '>', afterSeq),
     orderBy('seq', 'asc'),
   );

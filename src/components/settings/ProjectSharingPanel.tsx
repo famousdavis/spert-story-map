@@ -4,7 +4,7 @@
 
 import { useState, useEffect, useId } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
-import { db } from '../../lib/firebase';
+import { getDb } from '../../lib/firebase';
 import { callSendInvitationEmail } from '../../lib/callables';
 import { useAuth } from '../../lib/AuthProvider';
 import { useStorage } from '../../lib/StorageProvider';
@@ -64,11 +64,7 @@ export default function ProjectSharingPanel({ productId, withSectionWrapper = fa
   // Load project members from Firestore.
   // ownerStatus advances loading → owner | not-owner | error based on outcome.
   useEffect(() => {
-    if (mode !== 'cloud' || !user || !productId || !db) return;
-    // Narrowing from the guard above does not survive into the nested async
-    // function below — capture first. Same idiom as MemberRow's `database`
-    // capture (pattern #60), which this call site had never been given.
-    const database = db;
+    if (mode !== 'cloud' || !user || !productId || !getDb()) return;
     const currentUid = user.uid;
     let cancelled = false;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional load-state reset on dep change
@@ -76,6 +72,9 @@ export default function ProjectSharingPanel({ productId, withSectionWrapper = fa
 
     async function load() {
       try {
+        // The current instance, read at the moment of use (v0.62.0 replaces it at a sign-out).
+        const database = getDb();
+        if (!database) return;
         const snap = await getDoc(doc(database, PROJECTS_COL, productId));
         if (cancelled) return;
         if (!snap.exists()) {
@@ -227,11 +226,12 @@ function MemberRow({ uid, role, isOwner, isSelf, onRemove, onRoleChange }: Membe
   const [profile, setProfile] = useState<{ displayName?: string; email?: string } | null>(null);
 
   useEffect(() => {
-    if (!db) return;
-    const database = db;
     let cancelled = false;
 
     (async () => {
+      // The current instance at each read (v0.62.0 replaces it at a sign-out).
+      const database = getDb();
+      if (!database) return;
       // Per-app profile first — written on this app's sign-in.
       const appSnap = await getDoc(doc(database, PROFILES_COL, uid));
       if (cancelled) return;
@@ -245,7 +245,9 @@ function MemberRow({ uid, role, isOwner, isSelf, onRemove, onRoleChange }: Membe
       // Firebase Auth (getUserByEmail, since landing v2.6.3) and writes only
       // members.{uid}. This read is by uid. Without this fallback the row
       // renders a raw UID.
-      const suiteSnap = await getDoc(doc(database, 'spertsuite_profiles', uid));
+      const again = getDb();
+      if (!again) return;
+      const suiteSnap = await getDoc(doc(again, 'spertsuite_profiles', uid));
       if (!cancelled && suiteSnap.exists()) setProfile(readProfile(suiteSnap.data()));
     })().catch(() => {
       // Leave profile null; the row falls back to the uid, as before.
@@ -342,7 +344,7 @@ function InvitationSection({
   const handleSendInvitations = async () => {
     const { valid, invalid } = parseBulkEmails(bulkEmails);
     if (valid.length === 0 && invalid.length === 0) return;
-    if (!driver || !db) return;
+    if (!driver || !getDb()) return;
     setSending(true);
     setInviteResult(null);
     // Pre-built failure entries for malformed addresses. The CF never sees
@@ -373,8 +375,9 @@ function InvitationSection({
       // Promise.allSettled so a rejection in one doesn't lose the other's
       // update. Members refresh is direct Firestore — driver strips
       // owner/members from the parsed product, so the UI reads them itself.
+      const current = getDb();
       const [membersResult, pendingResult] = await Promise.allSettled([
-        getDoc(doc(db, PROJECTS_COL, productId)),
+        current ? getDoc(doc(current, PROJECTS_COL, productId)) : Promise.reject(new Error('Cloud storage unavailable.')),
         driver.listPendingInvites(productId),
       ]);
       if (membersResult.status === 'fulfilled' && membersResult.value.exists()) {

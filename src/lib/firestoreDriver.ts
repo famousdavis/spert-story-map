@@ -14,12 +14,12 @@ import type { Product, ChangeLogEntry, StorageDriver } from '../types';
  */
 
 import {
-  doc, getDoc, setDoc, deleteDoc, getDocs, updateDoc,
+  doc, getDoc, setDoc, deleteDoc, getDocs, getDocsFromServer, updateDoc,
   collection, query, where,
   onSnapshot, FieldPath,
   deleteField, runTransaction, arrayUnion,
 } from 'firebase/firestore';
-import { db } from './firebase';
+import { getDb } from './firebase';
 import type { Firestore } from 'firebase/firestore';
 import { migrateToV2 } from './storage';
 import { sanitizeForFirestore } from './firestoreUtils';
@@ -27,20 +27,23 @@ import { stripTransient } from './productStrip';
 import { projectsMembersQuery } from './projectsMembersQuery';
 import { addEntry, applyEntries, buildMaskedWrite, type PrefEntry } from './prefEntries';
 import { callRevokeInvite, callResendInvite } from './callables';
+import { setDebounceFlusher, trackWrite } from '../account/writeRegistry';
 
 /**
- * Narrow the module-level `db`, which is `Firestore | null` because firebase.ts
- * skips initialisation when the env vars are absent. The cloud driver is only
- * constructed once Firebase is configured, so this never throws in practice —
- * but the calls below were passing `db` straight into `doc()`/`collection()`
- * unguarded, while three other sites in this same file already guard it. The
- * message matches those.
+ * The CURRENT Firestore instance (`getDb()`, read at every call: v0.62.0 replaces it at a sign-out),
+ * narrowed from `Firestore | null`: firebase.ts skips initialisation when the env vars are absent.
+ * The cloud driver is only constructed once Firebase is configured, so this never throws in practice.
  */
 function requireDb(): Firestore {
+  const db = getDb();
   if (!db) throw new Error('Cloud storage unavailable. Please try again.');
   return db;
 }
 import type { PendingInvite } from '../types';
+import type { CloudRow } from './uploadRecognition';
+
+/** A product document as the members query returned it, unchecked (the per-account phase reads these). */
+export type ListRow = CloudRow;
 import { PROJECTS_COL, SETTINGS_COL } from './firestoreCollections';
 import { runObserver } from './validatorObserverRegistry';
 import { guardCloudProduct } from './cloudLoadGuard';
@@ -163,6 +166,12 @@ export function createFirestoreDriver(uid: string): StorageDriver {
   // wipes the map.
   const changeLogBaseline = new Map<string, Set<string>>();
 
+  /**
+   * The raw rows of the last successful list read (v0.62.0, C-22): the per-account phase reads these, so one server
+   * read feeds both the list and the phase. Null until a list read succeeds; a failed read leaves the previous rows.
+   */
+  let lastRows: ListRow[] | null = null;
+
   function getNewChangeLogEntries(productId: string, log: ChangeLogEntry[]): ChangeLogEntry[] {
     const baseline = changeLogBaseline.get(productId) ?? new Set<string>();
     return log.filter(e => !baseline.has(entrySig(e)));
@@ -283,11 +292,13 @@ export function createFirestoreDriver(uid: string): StorageDriver {
       // (v0.56.2, O52): a replace that lands while this write is on its way resets the baseline
       // to the file's log, and a delta taken after it then sent every entry the replace removed.
       const newEntries = getNewChangeLogEntries(product.id, product._changeLog ?? []);
-      await setDoc(ref, {
+      // Every write is reported to the account's write registry (v0.62.0, K8), with the product it sends: a
+      // sign-out flushes it and can hold what did not land. This catch still reports a failure as before.
+      await trackWrite({ kind: 'product', productId: product.id, payload: product }, setDoc(ref, {
         ...sanitized,
         ...Object.fromEntries(repairs.map(k => [k, deleteField()])),
         updatedAt,
-      }, { mergeFields });
+      }, { mergeFields }));
       repairsDue.delete(product.id);
       // Here, and not after the changelog write below: the project has saved, and
       // `updatedAt` is now what a colleague and a reload will read.
@@ -296,7 +307,10 @@ export function createFirestoreDriver(uid: string): StorageDriver {
       // Not while the product's Leave is out: it could land after the Leave and be refused. The
       // baseline stays where it is, so a refused Leave re-sends these at the next save.
       if (newEntries.length > 0 && !leaving.has(product.id)) {
-        await updateDoc(ref, { _changeLog: arrayUnion(...newEntries) });
+        await trackWrite(
+          { kind: 'product', productId: product.id, payload: product },
+          updateDoc(ref, { _changeLog: arrayUnion(...newEntries) }),
+        );
         advanceBaseline(product.id, newEntries);
       }
     } catch (e) {
@@ -324,7 +338,7 @@ export function createFirestoreDriver(uid: string): StorageDriver {
     try {
       const ref = doc(requireDb(), SETTINGS_COL, uid);
       const { data, fields } = buildMaskedWrite(entries, sanitizeForFirestore, deleteField, segs => new FieldPath(...segs));
-      await setDoc(ref, data, { mergeFields: fields });
+      await trackWrite({ kind: 'settings' }, setDoc(ref, data, { mergeFields: fields }));
     } catch (e) {
       handleWriteError(e);
     } finally {
@@ -332,7 +346,7 @@ export function createFirestoreDriver(uid: string): StorageDriver {
     }
   }
 
-  return {
+  const driver: StorageDriver & { lastListRows(): ListRow[] | null } = {
     mode: 'cloud',
 
     /**
@@ -340,12 +354,20 @@ export function createFirestoreDriver(uid: string): StorageDriver {
      * Uses a server-side where() filter on the members map to avoid
      * fetching every project in the collection (security + cost fix).
      * Returns full product data with _owner/_members metadata attached.
+     *
+     * FROM THE SERVER (v0.62.0, K7): the memory cache would answer offline with whatever it holds, so a signed-in
+     * list could show empty or partial. A failure THROWS (the page shows "couldn't reach your account"), never an
+     * empty list. This client's own writes still in flight are included (R7 M1). The raw rows are kept for the
+     * per-account phase (`lastListRows`).
      */
     async loadProductIndex() {
       // ⚠️ The members query is a security boundary pinned by landing's rules tests: see
       // projectsMembersQuery.ts before changing it.
       const q = projectsMembersQuery(requireDb(), uid);
-      const snap = await getDocs(q);
+      const snap = await getDocsFromServer(q);
+      const rows: ListRow[] = [];
+      snap.forEach(docSnap => { rows.push({ id: docSnap.id, data: docSnap.data() }); });
+      lastRows = rows;
       const products: Product[] = [];
       snap.forEach(docSnap => {
         // ⚠️ One malformed project must not take the whole list down with it. The
@@ -393,6 +415,11 @@ export function createFirestoreDriver(uid: string): StorageDriver {
       return products;
     },
 
+    /**
+     * One product, or null when it does not exist. A failed read REJECTS with the SDK's error untouched, so a caller
+     * tells "couldn't reach your account" (`isUnavailableError`, firestoreErrors.ts: offline and not cached) from a
+     * refusal (`permission-denied`: a product that is gone or not shared with this person) by its `code` (v0.62.0, C7).
+     */
     async loadProduct(id) {
       const ref = doc(requireDb(), PROJECTS_COL, id);
       const snap = await getDoc(ref);
@@ -429,7 +456,7 @@ export function createFirestoreDriver(uid: string): StorageDriver {
      *                       specific products (the import pipeline).
      */
     async createProduct(product, options?: { throwOnError?: boolean }) {
-      if (!db) {
+      if (!getDb()) {
         const err = new Error('Cloud storage unavailable. Please try again.');
         if (options?.throwOnError) throw err;
         handleWriteError(err);
@@ -453,12 +480,12 @@ export function createFirestoreDriver(uid: string): StorageDriver {
         // already-on-server, so stripping it would drop the create-time provenance entry from the document AND stop
         // arrayUnion ever re-sending it, with no test in this repo able to see the loss.
         const data = sanitizeForFirestore(stripTransient(product));
-        await setDoc(ref, {
+        await trackWrite({ kind: 'product', productId: product.id, payload: product }, setDoc(ref, {
           ...data,
           owner: uid,
           members: { [uid]: 'owner' },
           updatedAt: new Date().toISOString(),
-        });
+        }));
         // Seed the baseline with the create-time changelog so future saves
         // send only the delta — without this, the first updateProduct after
         // a create would push the entire log via arrayUnion.
@@ -508,7 +535,7 @@ export function createFirestoreDriver(uid: string): StorageDriver {
      * import done banner (outcome.errors). NOT routed through handleWriteError.
      */
     async replaceProduct(product: Product) {
-      if (!db) throw new Error('Cloud storage unavailable. Please try again.');
+      if (!getDb()) throw new Error('Cloud storage unavailable. Please try again.');
       if (productTimer) {
         clearTimeout(productTimer);
         productTimer = null;
@@ -517,7 +544,7 @@ export function createFirestoreDriver(uid: string): StorageDriver {
       const ref = doc(requireDb(), PROJECTS_COL, product.id);
       const { id: _id, ...rest } = product;
       const data = sanitizeForFirestore(rest);
-      await runTransaction(db, async (tx) => {
+      await trackWrite({ kind: 'product', productId: product.id, payload: product }, runTransaction(requireDb(), async (tx) => {
         const snap = await tx.get(ref);
         const existing = snap.exists() ? snap.data() : {};
         tx.set(ref, {
@@ -562,7 +589,7 @@ export function createFirestoreDriver(uid: string): StorageDriver {
           ...(existing._members !== undefined ? { _members: existing._members } : {}),
           updatedAt: new Date().toISOString(),
         });
-      });
+      }));
       // Baseline reset AFTER transaction commits — the new server-side log
       // matches product._changeLog (replaceProduct overwrote the array),
       // so future saves should send only post-replace deltas.
@@ -586,7 +613,7 @@ export function createFirestoreDriver(uid: string): StorageDriver {
       // doesn't suppress legitimate changelog entries.
       changeLogBaseline.delete(id);
       try {
-        await deleteDoc(doc(requireDb(), PROJECTS_COL, id));
+        await trackWrite({ kind: 'delete', productId: id }, deleteDoc(doc(requireDb(), PROJECTS_COL, id)));
       } catch (e) {
         handleWriteError(e);
       }
@@ -852,14 +879,14 @@ export function createFirestoreDriver(uid: string): StorageDriver {
      * `this`.
      */
     async removeCollaborator(productId: string, targetUid: string): Promise<void> {
-      if (!db) return; // defensive: db is null when Firebase is unavailable
+      if (!getDb()) return; // defensive: no instance when Firebase is unavailable
       // Guard 1 — pre-tx fast fail
       if (targetUid === uid) {
         throw new Error('Cannot remove yourself from a product.');
       }
       try {
         const ref = doc(requireDb(), PROJECTS_COL, productId);
-        await runTransaction(db, async (tx) => {
+        await trackWrite({ kind: 'member', productId }, runTransaction(requireDb(), async (tx) => {
           const snap = await tx.get(ref);
           if (!snap.exists()) {
             throw new Error('Product not found.');
@@ -874,7 +901,7 @@ export function createFirestoreDriver(uid: string): StorageDriver {
             throw new Error('Cannot remove the owner.');
           }
           tx.update(ref, { [`members.${targetUid}`]: deleteField() });
-        });
+        }));
       } catch (e) {
         handleWriteError(e);
         throw e; // re-throw so the UI catch surfaces the guard message
@@ -896,7 +923,7 @@ export function createFirestoreDriver(uid: string): StorageDriver {
     async changeCollaboratorRole(productId: string, targetUid: string, role: 'editor' | 'viewer'): Promise<Record<string, string>> {
       try {
         const ref = doc(requireDb(), PROJECTS_COL, productId);
-        return await runTransaction(requireDb(), async (tx) => {
+        return await trackWrite({ kind: 'member', productId }, runTransaction(requireDb(), async (tx) => {
           const snap = await tx.get(ref);
           if (!snap.exists()) throw new CollaboratorRefusal(PRODUCT_NOT_FOUND);
           const data = snap.data();
@@ -906,7 +933,7 @@ export function createFirestoreDriver(uid: string): StorageDriver {
           if (data.owner === targetUid || fresh[targetUid] === 'owner') return fresh;
           tx.update(ref, { [`members.${targetUid}`]: role });
           return { ...fresh, [targetUid]: role };
-        });
+        }));
       } catch (e) {
         // A refusal is an answer, not a failed write: no save-error banner for it.
         if (!(e instanceof CollaboratorRefusal)) handleWriteError(e);
@@ -932,7 +959,7 @@ export function createFirestoreDriver(uid: string): StorageDriver {
       leaving.set(productId, []);
       try {
         const ref = doc(requireDb(), PROJECTS_COL, productId);
-        await runTransaction(requireDb(), async (tx) => {
+        await trackWrite({ kind: 'member', productId }, runTransaction(requireDb(), async (tx) => {
           const snap = await tx.get(ref);
           if (!snap.exists()) throw new CollaboratorRefusal(LEAVE_NOT_A_MEMBER);
           const data = snap.data();
@@ -940,7 +967,7 @@ export function createFirestoreDriver(uid: string): StorageDriver {
           const members = (data.members as Record<string, string> | undefined) ?? {};
           if (!Object.prototype.hasOwnProperty.call(members, uid)) throw new CollaboratorRefusal(LEAVE_NOT_A_MEMBER);
           tx.update(ref, { [`members.${uid}`]: deleteField() });
-        });
+        }));
       } catch (e) {
         // Refused: the product is still ours. Release the held save, then report what the
         // listener said meanwhile (a denial seen now means access really was lost).
@@ -971,5 +998,12 @@ export function createFirestoreDriver(uid: string): StorageDriver {
     async resendInvite(tokenId: string): Promise<void> {
       await callResendInvite({ tokenId });
     },
+
+    lastListRows() {
+      return lastRows;
+    },
   };
+  // A sign-out's flush hands this driver's waiting save to the SDK first (writeRegistry.ts).
+  setDebounceFlusher(() => driver.flushPendingSaves());
+  return driver;
 }
