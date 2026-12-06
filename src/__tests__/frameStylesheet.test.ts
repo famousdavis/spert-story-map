@@ -18,8 +18,8 @@ import { join, relative, resolve } from 'node:path';
 
 const SRC = resolve(__dirname, '..');
 const FRAME = resolve(SRC, 'styles/spert-frame.css');
-/** The canonical copy's md5 at spert-suite-docs be37884, stylesheet version "4" (v0.59.0: the About page, `.sf-about`). */
-const MD5 = '7f8e40a37b008027e06123fe13e1b2f8';
+/** The canonical copy's md5 at spert-suite-docs e3501f2, stylesheet version "5" (v0.62.0: the inline mark, `.sf-mark--inline`). */
+const MD5 = '75b9b3d3d26eedb13c7040a56ba7e74d';
 const IMPORT = '@import "./styles/spert-frame.css";';
 
 /** Every source file under src/ that could import a stylesheet, tests aside. */
@@ -32,12 +32,12 @@ function sources(dir = SRC): string[] {
 }
 
 describe('the vendored frame stylesheet (contract §9.1)', () => {
-  it('is byte-identical to the canonical copy: md5 7f8e40a3…', () => {
+  it('is byte-identical to the canonical copy: md5 75b9b3d3…', () => {
     expect(createHash('md5').update(readFileSync(FRAME)).digest('hex')).toBe(MD5);
   });
 
-  it('declares stylesheet version "4"', () => {
-    expect(readFileSync(FRAME, 'utf8')).toMatch(/--sf-version:\s*"4";/);
+  it('declares stylesheet version "5"', () => {
+    expect(readFileSync(FRAME, 'utf8')).toMatch(/--sf-version:\s*"5";/);
   });
 
   it('src/index.css imports it exactly once, right after Tailwind, outside every @layer', () => {
