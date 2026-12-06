@@ -1,5 +1,38 @@
 # Changelog
 
+## Version 0.62.0 (2026-12-06)
+
+Signing in now means your account: signed in, SPERT® Story Map shows the products in your account; signed out, it shows the products saved in this browser.
+
+### Changed
+
+- **Signing in now means your account.** There is no longer a choice between local and cloud storage. Signed in, you see and save the products in your account; signed out, you see the products saved in this browser.
+- **Nothing is deleted from this browser when you sign in or out.** The products saved here stay here, and signing out shows them again.
+- **The account button opens a small Account window,** with sign-in, sign-out, and the products in this browser that aren't in your account. Settings no longer has a Storage section.
+- **Moving products into your account is your choice, one tick at a time.** Nothing is ticked at first. A moved product becomes a new product in your account, and you can keep a copy in this browser. When products are moved out of this browser and not kept, the browser shows how many were moved, signed out.
+- **Products you saved in this browser while signed in, before version 0.56.1, are kept for your account.** They appear only when you sign in, in the list of products you can move into your account.
+- **Export Attribution follows you into your account.** If you move products and your account has no Export Attribution name or identifier yet, the ones you set while signed in on this browser come along. A name or identifier already in your account is never replaced.
+- **Products this browser already uploaded show "Copy · changes here don't reach your account" when you are signed out,** and are no longer offered for upload to the account they are already in.
+- The Terms window before signing in now says what Cloud Storage stores, with the Terms and Privacy Policy linked in the sentence.
+- **"Download All Products as JSON" is no longer in Settings.** Export All on Products exports every product you can see, in one file that Import reads.
+
+### Added
+
+- **If some changes haven't reached your account when you sign out, you are asked:** stay signed in, keep them in this browser for your account, or sign out anyway.
+- **If your account can't be reached, Story Map says so and keeps trying,** instead of showing an empty list.
+- **The same sign-in error messages everywhere,** including on the invitation banner. Google now always asks which account to use.
+
+### Fixed
+
+- If the Terms check could not reach the server, Story Map signed you out and said the Terms had changed. It now lets you in and checks again next time.
+- Signing in while a product saved in this browser was open no longer says "You no longer have access".
+
+### Notes
+
+- Your first visit after this release, if you used local storage while signed in, opens the list of this browser's products once, so you can move the ones that are yours.
+- If a Story Map tab has been open since before this release, reload it.
+- Internal: Story Map adopts the suite's account contract (version 5) and its shared module (version 2), and the frame stylesheet version 5. Tests: 189 files and 4,070 tests before, 210 and 4,259 after. No dependency, Firestore rule or legal-document change.
+
 ## Version 0.61.0 (2026-12-05)
 
 ### Added
