@@ -301,3 +301,46 @@ describe('T6: an ended session\'s list read never decides the next session\'s li
     expect(tileNames()).toEqual(['Ben product']);
   });
 });
+
+/**
+ * Rev-ACCT-SMPR2-C -02: A's first load succeeds, but A's per-account phase waits on A's account lock (held by another
+ * tab; jsdom has no Web Locks, so the lock's fallback key) when B arrives. When it finishes, it must not take the one
+ * load slot from B: B's Products stays shown and live.
+ */
+describe('T6: a load of an ended session that succeeds late never takes the load slot', () => {
+  const wait = (ms: number) => act(async () => { await new Promise(r => setTimeout(r, ms)); });
+  const body = () => (document.querySelector('main')?.textContent ?? '').replace(/\s+/g, ' ');
+  for (const heldLock of [true, false]) {
+    it(`${heldLock ? "A's lock held by another tab across the change of person" : 'control: no lock held'}: B's list stays shown and live`, { timeout: 30000 }, async () => {
+      seedAdopted();
+      seedAccountProduct(h, 'acct-a', 'Ana product', A.uid);
+      seedAccountProduct(h, 'acct-b', 'Ben product', B.uid);
+      await seedAcceptanceRecord(h, A.uid);
+      await seedAcceptanceRecord(h, B.uid);
+      await seedSession();
+      sessionHeldBy(h, A);
+      if (heldLock) localStorage.setItem(`spert_acct:lockfallback:${A.uid}`, JSON.stringify({ ts: Date.now() }));
+      await loadPage(h);
+      await settle(h);
+      await wait(300);
+      await report(h, B);
+      await wait(600);
+      await settle(h);
+      localStorage.removeItem(`spert_acct:lockfallback:${A.uid}`); // the other tab lets go
+      await wait(800);
+      await settle(h);
+      await act(async () => { fireEvent.click(screen.getByLabelText('Open Structure for Ben product')); });
+      await settle(h);
+      await act(async () => { fireEvent.click(screen.getAllByRole('link', { name: 'Products' })[0] as HTMLElement); });
+      await wait(3000);
+      await settle(h);
+      expect(body()).not.toContain('Loading products');
+      seedAccountProduct(h, 'acct-b2', 'Ben second', B.uid);
+      await act(async () => { window.dispatchEvent(new Event('spert:models-changed')); });
+      await wait(300);
+      await settle(h);
+      expect(tileNames().sort()).toEqual(['Ben product', 'Ben second']);
+      expect(body()).not.toContain('Loading products');
+    });
+  }
+});

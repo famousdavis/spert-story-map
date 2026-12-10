@@ -105,6 +105,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       }
       // A resumed move (D21) created a product after that read: read the list again, from the server (K7).
       if (phaseDoneForRef.current !== d && (await settlePhase(d, forUid))) products = await d.loadProductIndex();
+      // The phase waits on the account lock and the retry, so a driver no longer in use can get here after the next
+      // person's list: it must not take the one load slot (Rev-ACCT-SMPR2-C -02).
+      if (latest.current.accountDriver !== d) return;
       setFirstList({ driver: d, products });
       setLoad({ driver: d, state: 'ready' });
       setListVersion(n => n + 1);

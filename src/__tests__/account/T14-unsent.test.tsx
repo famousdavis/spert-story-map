@@ -224,3 +224,26 @@ describe('T14: a sign-out from elsewhere during a sign-out by choice', () => {
     expect(unsentKeys(V.uid)).toHaveLength(0);
   });
 });
+
+/** Rev-ACCT-SMPR2-C -03: after §8.3 closed the question during a sign-out by choice, the next sign-in can sign out. */
+describe('T14: after a sign-out from elsewhere during a sign-out by choice, the next sign-in can sign out', () => {
+  it('the Sign out button reads "Sign out" and is enabled', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+    await signedInOnProduct();
+    h.refuseWrites = path => (path === `${PROJECTS}/acct-1` ? 'hang' : null);
+    await renameOpenProduct(h, 'Plan, edited offline');
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    const d = await openAccountDialog(h);
+    await act(async () => { fireEvent.click(within(d).getByRole('button', { name: 'Sign out' })); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    await report(h, null);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5200); });
+    await settle(h);
+    h.refuseWrites = () => null;
+    await signInInteractive(h, U);
+    const again = (document.querySelector('[data-sf="account"]') as HTMLElement | null) ?? (await openAccountDialog(h));
+    const btn = within(again).getByRole('button', { name: /Sign(ing)? out/ }) as HTMLButtonElement;
+    expect(btn.textContent).toBe('Sign out');
+    expect(btn.disabled).toBe(false);
+  });
+});

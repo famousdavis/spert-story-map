@@ -134,3 +134,39 @@ describe('T1: a return to Products shows the list as it is now, never as it was 
     expect(tileNames()).toEqual(['A1 account']);
   });
 });
+
+/** Rev-ACCT-SMPR2-C -01: the first visit to Products after a reload inside a product reads the list again. */
+describe('T1: the first visit to Products after a reload inside a product', () => {
+  const click = async (el: Element) => { await act(async () => { fireEvent.click(el); }); await settle(h); };
+  const productsTab = () => screen.getAllByRole('link', { name: 'Products' })[0] as HTMLElement;
+  async function restoredAt(path: string): Promise<void> {
+    seedAdopted();
+    seedAccountProduct(h, 'acct-1', 'A1 account', U.uid);
+    seedAccountProduct(h, 'acct-2', 'A2 account', U.uid);
+    await seedAcceptanceRecord(h, U.uid);
+    await seedSession();
+    sessionHeldBy(h, U);
+    await loadPage(h, path);
+    await settle(h);
+  }
+  const toProducts = async () => {
+    await click(productsTab());
+    await act(async () => { await new Promise(r => setTimeout(r, 300)); });
+    await settle(h);
+  };
+
+  it('renamed on its Settings tab after a reload there: Products shows the new name', async () => {
+    await restoredAt('/product/acct-1/settings');
+    await renameOpenProduct(h, 'A1 renamed');
+    await until(() => h.fs.docs.get(`${PROJECTS}/acct-1`)?.name === 'A1 renamed', 'the rename to reach the account');
+    await toProducts();
+    expect(tileNames().sort()).toEqual(['A1 renamed', 'A2 account']);
+  });
+
+  it('created in another tab while this one was inside a product since its load: Products lists it', async () => {
+    await restoredAt('/product/acct-1/structure');
+    seedAccountProduct(h, 'acct-3', 'A3 from another tab', U.uid);
+    await toProducts();
+    expect(tileNames().sort()).toEqual(['A1 account', 'A2 account', 'A3 from another tab']);
+  });
+});

@@ -199,6 +199,9 @@ export default function ProductList() {
   // The first list: signed out, read now; signed in, the account's first server read once it is ready (C-22), and a
   // fresh read whenever the account asks (a move's Close, a retry that succeeded).
   const { accountLoad, firstList, listVersion } = account;
+  // A first list already there when this page mounted predates the visit (a reload inside a product, then Products):
+  // read again (Rev-ACCT-SMPR2-C -01).
+  const readyAtMountRef = useRef(account.accountLoad === 'ready' ? account.firstList : null);
   useEffect(() => {
     if (!storageReady) return;
     if (!viaAccount) {
@@ -207,7 +210,7 @@ export default function ProductList() {
       return;
     }
     if (accountLoad !== 'ready' || !firstList || firstList.driver !== driver) return;
-    if (!usedFirstLists.has(firstList)) {
+    if (!usedFirstLists.has(firstList) && readyAtMountRef.current !== firstList) {
       usedFirstLists.add(firstList);
       show(firstList.products, refreshStarted());
       return;

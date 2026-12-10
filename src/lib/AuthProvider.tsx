@@ -333,7 +333,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (active instanceof HTMLElement) active.blur();
     await nextTask();
     const r = await untilSessionEnds(flush(FLUSH_TIMEOUT_MS), ended);
-    if (r === SESSION_ENDED) return 'done'; // §8.3 or §6.2 ran meanwhile, and said so
+    // The session ended meanwhile: §8.3 ran and said so, or a change of person (§6.2) ran, which shows no notice.
+    if (r === SESSION_ENDED) return 'done';
     const open = [...r.failed, ...r.unsettled];
     if (open.length > 0 || pendingDebounced() !== null) {
       unsentEntriesRef.current = open;
