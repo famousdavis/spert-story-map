@@ -175,3 +175,153 @@ describe('T4: the upload dialog and the result screen', () => {
     expect(projectCreates().map(c => c.outcome)).toEqual(['ok']);
   });
 });
+
+// ── Story Map's blind PR review: -05 (m30), -03 and -02 ────────────────────────────────────────────────────────────
+
+const V = makeUser('uid-V', 'Val Vine');
+
+/** Ticks the candidate named `name` and presses Move, in the open upload dialog. */
+async function tickAndPressMove(name: string): Promise<void> {
+  const d = uploadDialog() as HTMLElement;
+  await act(async () => { fireEvent.click(within(d).getByRole('checkbox', { name: new RegExp(name) })); });
+  await act(async () => { fireEvent.click(within(d).getByRole('button', { name: /^Move 1 product/ })); });
+}
+
+async function pressReview(): Promise<void> {
+  await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: 'Review…' })[0] as HTMLElement); });
+  await settle(h);
+}
+
+/** Web Locks as a browser has them: exclusive per name, across the origin's tabs (jsdom has none). */
+function exclusiveWebLocks(): void {
+  const chains = new Map<string, Promise<unknown>>();
+  Object.defineProperty(navigator, 'locks', {
+    configurable: true,
+    value: {
+      request: (name: string, cb: () => unknown) => {
+        const run = (chains.get(name) ?? Promise.resolve()).then(() => cb());
+        chains.set(name, run.catch(() => {}));
+        return run;
+      },
+    },
+  });
+}
+
+describe('T4: a move interrupted before its create finishes at the next settle (P1 retry wiring; review -05, m30)', () => {
+  it('the account copy is created, the browser copy goes, with no result screen (D21)', async () => {
+    const { localItems } = await import('../../account/browserItems');
+    const { seedSession, sessionHeldBy } = await import('./harness');
+    seedAdopted();
+    seedBrowserProduct('p1', 'Interrupted');
+    const fp = localItems().items[0]?.fp;
+    expect(fp).toBeTruthy();
+    localStorage.setItem('spert_acct:upload:uid-U:local:p1', JSON.stringify({ accountId: 'acct-new-1', at: 1, fp, state: 'pending', name: 'Interrupted' }));
+    await seedAcceptanceRecord(h, U.uid);
+    await seedSession();
+    sessionHeldBy(h, U);
+    await loadPage(h);
+    await settle(h, 6);
+    expect(h.fs.docs.get(`${PROJECTS}/acct-new-1`)?.name).toBe('Interrupted');
+    expect(localStorage.getItem('rp:local:product_p1')).toBeNull();
+    expect(tileNames()).toEqual(['Interrupted']); // the list is read again after the retry created it
+    expect(localStorage.getItem('spert_acct:upload:uid-U:local:p1')).toBeNull();
+    expect(JSON.parse(localStorage.getItem(MOVED_LINE) ?? '{}').n).toBe(1);
+    expect(uploadDialog()).toBeNull();
+  });
+});
+
+describe('T4: the upload dialog starts afresh for every opening and every person (review -03)', () => {
+  it("a sign-out elsewhere while the result screen shows: the next person's Review… shows the choosing screen", async () => {
+    const { report, sessionHeldBy } = await import('./harness');
+    seedAdopted();
+    seedBrowserProduct('p1', 'Mine');
+    seedBrowserProduct('p2', 'Also mine');
+    await seedAcceptanceRecord(h, U.uid);
+    await seedAcceptanceRecord(h, V.uid);
+    await loadPage(h);
+    await signInInteractive(h, U);
+    await pressReview();
+    await tickAndPressMove('Also mine');
+    await settle(h, 6);
+    expect(uploadDialog()?.textContent).toContain(`Moved 1 product into ${U.email}`);
+    sessionHeldBy(h, null);
+    await report(h, null); // another tab signed out (§8.3)
+    expect(uploadDialog()).toBeNull();
+    await signInInteractive(h, V);
+    await pressReview();
+    const d = uploadDialog() as HTMLElement;
+    expect(d.textContent).not.toContain('Moved 1 product');
+    expect(d.textContent).toContain('Mine');
+    expect(within(d).getByRole('button', { name: 'Not now' })).not.toBeNull();
+  });
+});
+
+describe('T4: a move in flight when its session ends never holds the account lock (review -02)', () => {
+  afterEach(() => { Reflect.deleteProperty(navigator, 'locks'); });
+
+  /** U moves p1 and the network stalls mid-move (or the instance is ended under it, R7 M3); another tab signs out. */
+  async function moveHangsThenSignedOutElsewhere(press: 'move' | 'not-now'): Promise<void> {
+    const { report, sessionHeldBy } = await import('./harness');
+    exclusiveWebLocks();
+    seedAdopted();
+    seedBrowserProduct('p1', 'Mine');
+    seedBrowserProduct('p2', 'Untouched');
+    await seedAcceptanceRecord(h, U.uid);
+    await loadPage(h);
+    await signInInteractive(h, U);
+    await pressReview();
+    h.fs.hang(true);
+    if (press === 'move') {
+      await tickAndPressMove('Mine');
+      await settle(h, 3);
+      expect(uploadDialog()?.textContent).toContain('Moving…');
+    } else {
+      await act(async () => { fireEvent.click(within(uploadDialog() as HTMLElement).getByRole('button', { name: 'Not now' })); });
+      await settle(h, 3);
+    }
+    sessionHeldBy(h, null);
+    await report(h, null); // §8.3
+    h.fs.hang(false);
+  }
+
+  /** The account's list is shown, with its candidates line; the dialog opens on its choosing screen and closes. */
+  async function accountLoadsAndOfferWorks(): Promise<void> {
+    expect(document.querySelector('main')?.textContent).not.toContain('Loading cloud products');
+    await pressReview();
+    const d = uploadDialog() as HTMLElement;
+    expect(d.textContent).not.toContain('Moving…');
+    await act(async () => { fireEvent.click(within(d).getByRole('button', { name: 'Not now' })); });
+    await settle(h);
+    expect(uploadDialog()).toBeNull();
+  }
+
+  it('the same person signs in again in this tab: the list loads, and the interrupted move completes (D21)', async () => {
+    await moveHangsThenSignedOutElsewhere('move');
+    expect(localStorage.getItem('spert_acct:upload:uid-U:local:p1') ?? '').toContain('"pending"');
+    await signInInteractive(h, U);
+    await settle(h, 6);
+    expect(tileNames()).toContain('Mine'); // the account's copy, created by the retry
+    expect(localStorage.getItem('rp:local:product_p1')).toBeNull();
+    await accountLoadsAndOfferWorks();
+  });
+
+  it('control: the same flow with "Not now" instead of Move', async () => {
+    await moveHangsThenSignedOutElsewhere('not-now');
+    await signInInteractive(h, U);
+    await settle(h, 6);
+    expect(tileNames()).toEqual([]);
+    expect(localStorage.getItem('rp:local:product_p1')).not.toBeNull();
+    await accountLoadsAndOfferWorks();
+  });
+
+  it('a second tab of the same origin, restoring the same person, loads the account', async () => {
+    const { seedSession, sessionHeldBy } = await import('./harness');
+    await moveHangsThenSignedOutElsewhere('move');
+    await seedSession();
+    sessionHeldBy(h, U);
+    await loadPage(h); // the second tab (the lock is the origin's, shared with the first)
+    await settle(h, 6);
+    expect(tileNames()).toContain('Mine');
+    await accountLoadsAndOfferWorks();
+  });
+});

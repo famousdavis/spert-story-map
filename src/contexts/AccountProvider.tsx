@@ -66,13 +66,16 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     return runPerAccountPhase(input);
   }, []);
 
-  /** The per-account phase, P1's retry, and the offer, once per settle (the account driver). */
-  const settlePhase = useCallback(async (d: StorageDriver, forUid: string) => {
+  /**
+   * The per-account phase, P1's retry, and the offer, once per settle (the account driver). True when the retry moved
+   * something into the account: the list read before it lacks that product, so the caller reads it again.
+   */
+  const settlePhase = useCallback(async (d: StorageDriver, forUid: string): Promise<boolean> => {
     phaseDoneForRef.current = d;
     const first = await runPhase(forUid, inviteTokenAtSettle());
     const retried = await retryPendingMoves(forUid);
     const result = retried.length > 0 ? { ...(await runPhase(forUid, inviteTokenAtSettle())), openOffer: first.openOffer } : first;
-    if (latest.current.uid !== forUid) return;
+    if (latest.current.uid !== forUid) return false;
     setPhase({ uid: forUid, result });
     const interactive = latest.current.interactiveSignIns > handledInteractiveRef.current;
     handledInteractiveRef.current = latest.current.interactiveSignIns;
@@ -83,6 +86,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       setDialogOpen(false);
       setUpload(u => ({ open: true, d10: result.openOffer === 'd10', opening: u.opening + 1 }));
     }
+    return retried.some(r => r.status === 'moved');
   }, [runPhase]);
 
   /** The account's list from the server; on success the phase (first time for this driver) and the list handed on. */
@@ -93,13 +97,14 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     inFlightRef.current = d;
     const t0 = nowMs();
     try {
-      const products = await d.loadProductIndex();
+      let products = await d.loadProductIndex();
       rowsRef.current = d.lastListRows?.() ?? [];
       if (loggedFirstRef.current !== d) {
         loggedFirstRef.current = d;
         console.info(`[spert-account] first account load in ${Math.round(nowMs() - t0)} ms (${products.length} items)`);
       }
-      if (phaseDoneForRef.current !== d) await settlePhase(d, forUid);
+      // A resumed move (D21) created a product after that read: read the list again, from the server (K7).
+      if (phaseDoneForRef.current !== d && (await settlePhase(d, forUid))) products = await d.loadProductIndex();
       setFirstList({ driver: d, products });
       setLoad({ driver: d, state: 'ready' });
       setListVersion(n => n + 1);
