@@ -15,7 +15,7 @@ Fixes to signing in and to the products list, found after version 0.62.0.
 
 ### Notes
 
-- Internal: tests 210 files and 4,276 tests before, 211 and 4,299 after. No dependency, Firestore rule or legal-document change.
+- Internal: tests 210 files and 4,276 tests before, 211 and 4,304 after. No dependency, Firestore rule or legal-document change.
 
 ## Version 0.62.0 (2026-12-10)
 
