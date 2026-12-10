@@ -1,13 +1,13 @@
 # Changelog
 
-## Version 0.62.0 (2026-12-06)
+## Version 0.62.0 (2026-12-10)
 
 Signing in now means your account: signed in, SPERT® Story Map shows the products in your account; signed out, it shows the products saved in this browser.
 
 ### Changed
 
 - **Signing in now means your account.** There is no longer a choice between local and cloud storage. Signed in, you see and save the products in your account; signed out, you see the products saved in this browser.
-- **Nothing is deleted from this browser when you sign in or out.** The products saved here stay here, and signing out shows them again.
+- **Signing in or out never deletes the products saved here.** Only a move you choose takes a product out of this browser, once it is safely in your account. The products saved here stay here, and signing out shows them again.
 - **The account button opens a small Account window,** with sign-in, sign-out, and the products in this browser that aren't in your account. Settings no longer has a Storage section.
 - **Moving products into your account is your choice, one tick at a time.** Nothing is ticked at first. A moved product becomes a new product in your account, and you can keep a copy in this browser. When products are moved out of this browser and not kept, the browser shows how many were moved, signed out.
 - **Products you saved in this browser while signed in, before version 0.56.1, are kept for your account.** They appear only when you sign in, in the list of products you can move into your account.
@@ -31,7 +31,7 @@ Signing in now means your account: signed in, SPERT® Story Map shows the produc
 
 - Your first visit after this release, if you used local storage while signed in, opens the list of this browser's products once, so you can move the ones that are yours.
 - If a Story Map tab has been open since before this release, reload it.
-- Internal: Story Map adopts the suite's account contract (version 5) and its shared module (version 2), and the frame stylesheet version 5. Tests: 189 files and 4,070 tests before, 210 and 4,259 after. No dependency, Firestore rule or legal-document change.
+- Internal: Story Map adopts the suite's account contract (version 5) and its shared module (version 2), and the frame stylesheet version 5. Tests: 189 files and 4,070 tests before, 210 and 4,276 after. No dependency, Firestore rule or legal-document change.
 
 ## Version 0.61.0 (2026-12-05)
 
