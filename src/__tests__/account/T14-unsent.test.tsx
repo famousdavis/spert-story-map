@@ -155,3 +155,70 @@ describe('T14: I9, and the unsent changes kept for their account', () => {
     expect(chipName()).toBe('Signed in as Rem. Open account.');
   });
 });
+
+/**
+ * v0.62.1 (AHP fix seat, item 6; contract §8.1, §8.3): a sign-out NOT started by this page (another tab, a revoked
+ * token) that arrives while a sign-out by choice is still flushing, or while I9's question is open, is §8.3: the unsent
+ * edit is held for the person, the notice says they were signed out, and no question is left open.
+ */
+describe('T14: a sign-out from elsewhere during a sign-out by choice', () => {
+  const ELSEWHERE = 'You were signed out. Sign in again to see the products in your account.';
+
+  async function editThatCannotSave(): Promise<void> {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+    await signedInOnProduct();
+    h.refuseWrites = path => (path === `${PROJECTS}/acct-1` ? 'hang' : null);
+    await renameOpenProduct(h, 'Plan, edited offline');
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); }); // the save is handed to the SDK, and hangs
+  }
+
+  function expectHeldWithNotice(): void {
+    expect(chipName()).toBe('Sign in');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByText(ELSEWHERE, { exact: false })).not.toBeNull();
+    const held = unsentKeys(U.uid);
+    expect(held).toHaveLength(1);
+    expect(JSON.parse(localStorage.getItem(held[0] ?? '') ?? '{}').name).toBe('Plan, edited offline');
+  }
+
+  it('during the 5 s flush: held for the person, the notice, and no question afterwards', async () => {
+    await editThatCannotSave();
+    const d = await openAccountDialog(h);
+    await act(async () => { fireEvent.click(within(d).getByRole('button', { name: 'Sign out' })); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); }); // still flushing
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await report(h, null); // another tab signs out
+    await act(async () => { await vi.advanceTimersByTimeAsync(5200); }); // past the flush's bound
+    await settle(h);
+    expectHeldWithNotice();
+  });
+
+  it('while the question is open: the question closes; held for the person, and the notice', async () => {
+    await editThatCannotSave();
+    const d = await openAccountDialog(h);
+    await act(async () => { fireEvent.click(within(d).getByRole('button', { name: 'Sign out' })); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5200); });
+    await settle(h);
+    expect(screen.getByRole('alertdialog')).not.toBeNull();
+    await report(h, null);
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    await settle(h);
+    expectHeldWithNotice();
+  });
+
+  it('a change of person while the question is open: the question closes, and the edit is held for the first person', async () => {
+    await editThatCannotSave();
+    const d = await openAccountDialog(h);
+    await act(async () => { fireEvent.click(within(d).getByRole('button', { name: 'Sign out' })); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5200); });
+    await settle(h);
+    expect(screen.getByRole('alertdialog')).not.toBeNull();
+    await report(h, V);
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    await settle(h);
+    expect(chipName()).toBe('Signed in as Rem. Open account.'); // V (both test users are "Rem …")
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(unsentKeys(U.uid)).toHaveLength(1);
+    expect(unsentKeys(V.uid)).toHaveLength(0);
+  });
+});
