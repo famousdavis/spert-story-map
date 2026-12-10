@@ -22,7 +22,7 @@ import { resolve } from 'node:path';
 
 const storage = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock('../lib/StorageProvider', () => ({ useStorage: () => storage.value }));
-vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, firebaseAvailable: false }) }));
+vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: false }) }));
 
 import { createLocalStorageDriver } from '../lib/storageDriver';
 import { createSampleProduct } from '../lib/sampleData';

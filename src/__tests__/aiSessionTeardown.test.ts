@@ -17,7 +17,7 @@ const { callableMock, httpsCallableMock, deleteDocMock } = vi.hoisted(() => ({
 }));
 
 vi.mock('../lib/firebase', () => ({
-  db: { __fake: 'db' },
+  getDb: (() => { const d = { __fake: 'db' }; return () => d; })(),
   functionsInstance: { __fake: 'functions' },
 }));
 

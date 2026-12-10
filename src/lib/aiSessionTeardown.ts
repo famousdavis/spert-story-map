@@ -4,7 +4,7 @@
 
 import { doc, deleteDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
-import { db, functionsInstance } from './firebase';
+import { getDb, functionsInstance } from './firebase';
 import { SESSIONS_COL } from './firestoreCollections';
 import {
   AI_SESSION_ID_KEY, AI_CONSENT_KEY, AI_TEARDOWN_PENDING_KEY, AI_END_PENDING_KEY, AI_SESSION_KEY_PREFIX,
@@ -20,9 +20,9 @@ import { listSessionRecords, listRecordedSessions } from './aiSessionRecords';
  * page, where the hook is not mounted, and sign-out can also be driven by an
  * auth-state change (another tab, a token that cannot refresh) that the hook
  * never sees. So the teardown lives here as a plain module function that reads
- * the session id from localStorage, and `signOutCleanup` (every explicit
- * sign-out) and `AuthProvider`'s auth-change handler (the cross-tab / token
- * paths) both call it. It mirrors `stopSession` → `teardown`: a LOCAL teardown
+ * the session id from localStorage, and the account's shared sign-out steps
+ * (`account/session.ts` `runSharedSteps`, every sign-out kind since v0.62.0)
+ * call it. It mirrors `stopSession` → `teardown`: a LOCAL teardown
  * (forget the session in this browser) plus the server `teardownAiSession`
  * Cloud Function (delete the relay session + its snapshot), following
  * Forecaster's sign-out wiring.
@@ -31,8 +31,8 @@ import { listSessionRecords, listRecordedSessions } from './aiSessionRecords';
  * every recorded session plus a legacy one from before v0.55.11.
  *
  * Idempotent: with no stored session id it is a no-op. Safe to call more than
- * once per sign-out (e.g. `signOutCleanup` then the auth-change handler) — the
- * second call finds the keys already gone and does nothing.
+ * once per sign-out — the second call finds the keys already gone and does
+ * nothing.
  *
  * Connect AI relay sessions are anonymous and browser-scoped; they do not
  * require a signed-in account (Connect AI works in local mode). Sign-out is one
@@ -160,9 +160,10 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
  * `session_not_found`.
  */
 async function runServerTeardown(sessionId: string): Promise<boolean> {
-  // Capture the imports into locals so the non-null narrowing survives into the
-  // async closure below (a bare `db` would widen back to `Firestore | null`).
-  const database = db;
+  // Captured into a local so the non-null narrowing survives into the async
+  // closure below. Read once, here, at the moment of use (v0.62.0: the instance
+  // is replaced at a sign-out, which runs after this teardown).
+  const database = getDb();
   const fns = functionsInstance;
   if (!database || !fns) return false;
   // Offline: fail fast and deterministically rather than waiting on a request
@@ -217,7 +218,7 @@ export async function endAiSessionForSignOut(): Promise<AiSignOutTeardownResult>
   // failure would go silent, which is exactly what this change prevents. Only a
   // successful teardown/retry (below, or retryPendingAiTeardown) or the user's
   // Dismiss clears the marker.
-  if (!sessionIds.length || !db || !functionsInstance) {
+  if (!sessionIds.length || !getDb() || !functionsInstance) {
     return { attempted: false, serverOk: true };
   }
 
@@ -245,7 +246,7 @@ export async function retryPendingAiTeardown(): Promise<boolean> {
   await retryPendingSessionEnds();
   const sessionId = getPendingAiTeardownSessionId();
   if (!sessionId) return true;
-  if (!db || !functionsInstance) return false;
+  if (!getDb() || !functionsInstance) return false;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
   const ok = await runServerTeardown(sessionId);
   if (ok) clearPendingAiTeardown();
@@ -255,7 +256,7 @@ export async function retryPendingAiTeardown(): Promise<boolean> {
 /** Retry the silent list (B15). Each id leaves the list once its end succeeds. */
 async function retryPendingSessionEnds(): Promise<void> {
   const ids = readPendingSessionEnds();
-  if (!ids.length || !db || !functionsInstance) return;
+  if (!ids.length || !getDb() || !functionsInstance) return;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   const results = await Promise.all(ids.map(id => runServerTeardown(id)));
   const ended = ids.filter((_, i) => results[i]);

@@ -14,7 +14,7 @@ import { vi, it, expect, describe } from 'vitest';
 vi.mock('firebase/firestore', async () => (await import('./fixtures/aiSessionStartRecorder')).recordingFirestoreMock);
 vi.mock('firebase/functions', async () => (await import('./fixtures/aiSessionFake')).functionsMock);
 vi.mock('../lib/firebase', () => ({
-  db: { __db: true }, auth: null, functionsInstance: { __fns: true }, isFirebaseAvailable: true,
+  getDb: (() => { const d = { __db: true }; return () => d; })(), auth: null, functionsInstance: { __fns: true }, isFirebaseAvailable: true,
 }));
 import { APP_VERSION } from '../lib/version';
 import { server } from './fixtures/aiSessionFake';

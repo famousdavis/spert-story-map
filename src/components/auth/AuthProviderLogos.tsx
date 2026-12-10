@@ -4,7 +4,7 @@
 
 /**
  * Provider logos for OAuth sign-in buttons.
- * Shared between StorageSection and InvitationBanner.
+ * Shared between the Account dialog and InvitationBanner.
  */
 
 export function GoogleIcon() {

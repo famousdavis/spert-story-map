@@ -1,0 +1,161 @@
+{
+  "fixture": "F3",
+  "release": "v0.61.0",
+  "commit": "ed151fe528be67080f6a01ce924fb87ac6b7f942",
+  "capturedBy": "/Users/william/Developer/acct26-evidence/Pilot-ACCT-SM/capture/scripts/v0.61.0-F3.test.tsx",
+  "planted": [],
+  "localStorage": {
+    "rp:local:preferences": "{\"projectOrder\":[\"f3000000-0000-4000-8000-000000000003\",\"f3000000-0000-4000-8000-000000000001\"],\"projectPrefs\":{\"f3000000-0000-4000-8000-000000000001\":{\"color\":\"teal\"}},\"exportName\":\"Test Student\",\"exportId\":\"T-0001\"}",
+    "rp:local:product_f3000000-0000-4000-8000-000000000001": "{\"id\":\"f3000000-0000-4000-8000-000000000001\",\"name\":\"Browser Alpha\",\"description\":\"Made signed out, later uploaded (F3)\",\"createdAt\":\"2026-11-20T10:00:00.000Z\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\",\"schemaVersion\":2,\"sizeMapping\":[{\"label\":\"XS\",\"points\":5},{\"label\":\"S\",\"points\":10},{\"label\":\"M\",\"points\":20},{\"label\":\"L\",\"points\":40},{\"label\":\"XL\",\"points\":100},{\"label\":\"XXL\",\"points\":200},{\"label\":\"XXXL\",\"points\":300}],\"releases\":[],\"sprints\":[],\"sprintCadenceWeeks\":2,\"themes\":[],\"_originRef\":\"f3000000-0000-4000-8000-000000000002\",\"_changeLog\":[{\"t\":1795168800,\"op\":\"create\",\"entity\":\"product\"}]}",
+    "rp:local:product_f3000000-0000-4000-8000-000000000003": "{\"id\":\"f3000000-0000-4000-8000-000000000003\",\"name\":\"Browser Beta\",\"description\":\"Made signed out, later uploaded (F3)\",\"createdAt\":\"2026-11-20T10:00:00.000Z\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\",\"schemaVersion\":2,\"sizeMapping\":[{\"label\":\"XS\",\"points\":5},{\"label\":\"S\",\"points\":10},{\"label\":\"M\",\"points\":20},{\"label\":\"L\",\"points\":40},{\"label\":\"XL\",\"points\":100},{\"label\":\"XXL\",\"points\":200},{\"label\":\"XXXL\",\"points\":300}],\"releases\":[],\"sprints\":[],\"sprintCadenceWeeks\":2,\"themes\":[],\"_originRef\":\"f3000000-0000-4000-8000-000000000002\",\"_changeLog\":[{\"t\":1795168800,\"op\":\"create\",\"entity\":\"product\"}]}",
+    "rp:local:products_index": "[{\"id\":\"f3000000-0000-4000-8000-000000000001\",\"name\":\"Browser Alpha\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\"},{\"id\":\"f3000000-0000-4000-8000-000000000003\",\"name\":\"Browser Beta\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\"}]",
+    "rp_workspace_id": "f3000000-0000-4000-8000-000000000002",
+    "spert-storage-mode": "cloud",
+    "spert-theme": "dark",
+    "spert_firstRun_seen": "true",
+    "spert_map_hint_dismissed": "1",
+    "spert_tos_accepted_version": "10-26-2026"
+  },
+  "sessionStorage": {},
+  "account": {
+    "spertstorymap_projects/f3000000-0000-4000-8000-000000000004": {
+      "name": "Browser Alpha",
+      "description": "Made signed out, later uploaded (F3)",
+      "createdAt": "2026-11-20T10:00:00.000Z",
+      "updatedAt": "2026-11-21T09:05:00.000Z",
+      "schemaVersion": 2,
+      "sizeMapping": [
+        {
+          "label": "XS",
+          "points": 5
+        },
+        {
+          "label": "S",
+          "points": 10
+        },
+        {
+          "label": "M",
+          "points": 20
+        },
+        {
+          "label": "L",
+          "points": 40
+        },
+        {
+          "label": "XL",
+          "points": 100
+        },
+        {
+          "label": "XXL",
+          "points": 200
+        },
+        {
+          "label": "XXXL",
+          "points": 300
+        }
+      ],
+      "releases": [],
+      "sprints": [],
+      "sprintCadenceWeeks": 2,
+      "themes": [],
+      "_originRef": "f3000000-0000-4000-8000-000000000002",
+      "_changeLog": [
+        {
+          "t": 1795168800,
+          "op": "create",
+          "entity": "product"
+        },
+        {
+          "op": "cloud-migration",
+          "uid": "uid-U",
+          "source": "f3000000-0000-4000-8000-000000000001",
+          "t": 1795251900,
+          "seq": "f3000000-0000-4000-8000-000000000005"
+        }
+      ],
+      "owner": "uid-U",
+      "members": {
+        "uid-U": "owner"
+      }
+    },
+    "spertstorymap_projects/f3000000-0000-4000-8000-000000000006": {
+      "name": "Browser Beta",
+      "description": "Made signed out, later uploaded (F3)",
+      "createdAt": "2026-11-20T10:00:00.000Z",
+      "updatedAt": "2026-11-21T09:05:00.000Z",
+      "schemaVersion": 2,
+      "sizeMapping": [
+        {
+          "label": "XS",
+          "points": 5
+        },
+        {
+          "label": "S",
+          "points": 10
+        },
+        {
+          "label": "M",
+          "points": 20
+        },
+        {
+          "label": "L",
+          "points": 40
+        },
+        {
+          "label": "XL",
+          "points": 100
+        },
+        {
+          "label": "XXL",
+          "points": 200
+        },
+        {
+          "label": "XXXL",
+          "points": 300
+        }
+      ],
+      "releases": [],
+      "sprints": [],
+      "sprintCadenceWeeks": 2,
+      "themes": [],
+      "_originRef": "f3000000-0000-4000-8000-000000000002",
+      "_changeLog": [
+        {
+          "t": 1795168800,
+          "op": "create",
+          "entity": "product"
+        },
+        {
+          "op": "cloud-migration",
+          "uid": "uid-U",
+          "source": "f3000000-0000-4000-8000-000000000003",
+          "t": 1795251900,
+          "seq": "f3000000-0000-4000-8000-000000000007"
+        }
+      ],
+      "owner": "uid-U",
+      "members": {
+        "uid-U": "owner"
+      }
+    },
+    "spertstorymap_settings/uid-U": {
+      "projectOrder": [
+        "f3000000-0000-4000-8000-000000000006",
+        "f3000000-0000-4000-8000-000000000004"
+      ],
+      "projectPrefs": {
+        "f3000000-0000-4000-8000-000000000004": {
+          "color": "teal"
+        }
+      }
+    },
+    "users/uid-U": {
+      "acceptedAt": "<serverTimestamp>",
+      "tosVersion": "10-26-2026",
+      "privacyPolicyVersion": "10-26-2026",
+      "authProvider": "google.com",
+      "appId": "spert-story-map"
+    }
+  },
+  "notes": "Signed out: two products and rp:local:preferences (as F1). Sign-in: cacheTosAcceptance, then the release's writeTosAcceptance('uid-U', 'google.com') against the stand-in (users/uid-U in account; acceptedAt is the stand-in's '<serverTimestamp>' marker). StorageProvider mounted for uid-U; the release's migrateLocalToCloud('uid-U', both ticked) against src/__tests__/fixtures/mergeFieldsFirestore.ts (that release's own masked-write stand-in) uploaded both under new ids with {op:'cloud-migration', uid, source: <local id>}, wrote spertstorymap_settings/uid-U (order and colour copied); switchMode('cloud') wrote spert-storage-mode. The clear was NOT offered/taken, so the rp:local copies remain (R67 lineage (b) recognises them). No rp:uid-U:preferences: the person never wrote settings signed in. Not captured: spertstorymap_profiles/spertsuite_profiles docs AuthProvider writes at sign-in."
+}

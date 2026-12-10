@@ -2,9 +2,10 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
-// A page load for the Terms sign-out tests (v0.55.16): the real App, AuthProvider, StorageProvider,
-// signOutCleanup and local driver, each load a fresh module graph, so a reload is a second call.
-// The test file mocks Firebase (fixtures/termsSignOutFirebase.ts) and owns the stub's state.
+// A page load for the Terms sign-out and account page tests (v0.55.16; v0.62.0): the real App,
+// AuthProvider, StorageProvider, AccountProvider, sign-out steps and local driver, each load a fresh
+// module graph, so a reload is a second call. The test file mocks Firebase
+// (fixtures/termsSignOutFirebase.ts) and owns the stub's state.
 
 import { useEffect } from 'react';
 import { act, cleanup, render } from '@testing-library/react';
@@ -16,9 +17,9 @@ import type { Product, StorageDriver } from '../../types';
 export const OLD_EDITION = '10-05-2026';
 export const TOS_KEY = 'spert_tos_accepted_version';
 export const MODE_KEY = 'spert-storage-mode';
-/** The banner's words (R80), written out rather than imported from the component. */
+/** The Terms sign-out notice (ACCOUNT-CONTRACT §8.2, the module's words), written out rather than imported. */
 export const NOTICE =
-  'You were signed out because the Terms of Service changed or could not be checked. Your products, export name and identifier in this browser were not deleted. If you used Cloud storage, choose it again in Settings after you sign in.';
+  'You were signed out because the Terms of Service or Privacy Policy changed. Sign in again to review them. Your products in your account are safe.';
 
 export const user = (uid: string) => ({
   uid,
@@ -71,8 +72,6 @@ export async function keepIn(ns: string, name: string): Promise<Product> {
 
 export interface Page {
   driver: () => StorageDriver | null;
-  /** StorageProvider's `switchMode`, as App Settings calls it. */
-  switchMode: (mode: 'local' | 'cloud') => void;
 }
 
 /**
@@ -87,26 +86,26 @@ export async function load(s: FirebaseStub, at = '/', onDriver?: (driver: Storag
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
   const { AuthProvider } = await import('../../lib/AuthProvider');
   const { StorageProvider, useStorage } = await import('../../lib/StorageProvider');
+  const { AccountProvider } = await import('../../contexts/AccountProvider');
   const App = (await import('../../App')).default;
   const { MemoryRouter } = await import('react-router-dom');
-  const held: { driver: StorageDriver | null; switchMode: Page['switchMode'] } = { driver: null, switchMode: () => {} };
+  const held: { driver: StorageDriver | null } = { driver: null };
   function Hold() {
-    const { driver, switchMode } = useStorage();
+    const { driver } = useStorage();
     useEffect(() => {
       held.driver = driver;
       if (driver) onDriver?.(driver);
     }, [driver]);
-    useEffect(() => { held.switchMode = switchMode; }, [switchMode]);
     return null;
   }
   render(
     <MemoryRouter initialEntries={[at]}>
-      <AuthProvider><StorageProvider><Hold /><App /></StorageProvider></AuthProvider>
+      <AuthProvider><StorageProvider><AccountProvider><Hold /><App /></AccountProvider></StorageProvider></AuthProvider>
     </MemoryRouter>,
   );
   // AuthProvider's observer is called on a 0 ms timer set while it rendered; this one fires after it.
   await act(async () => { await new Promise(r => setTimeout(r, 0)); });
-  return { driver: () => held.driver, switchMode: mode => held.switchMode(mode) };
+  return { driver: () => held.driver };
 }
 
 /**
@@ -118,6 +117,7 @@ export async function warmUp(): Promise<void> {
   await import('../../App');
   await import('../../lib/AuthProvider');
   await import('../../lib/StorageProvider');
+  await import('../../contexts/AccountProvider');
   await import('react-router-dom');
 }
 

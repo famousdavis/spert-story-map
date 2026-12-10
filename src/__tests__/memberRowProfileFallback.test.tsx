@@ -36,7 +36,7 @@ let docs: Record<string, Record<string, unknown>> = {};
 /** Every path passed to getDoc, so we can assert on read behaviour. */
 let reads: string[] = [];
 
-vi.mock('../lib/firebase', () => ({ db: {} }));
+vi.mock('../lib/firebase', () => ({ getDb: (() => { const d = {}; return () => d; })() }));
 
 vi.mock('firebase/firestore', () => ({
   doc: (_db: unknown, col: string, id: string) => ({ path: `${col}/${id}` }),

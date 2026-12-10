@@ -42,7 +42,7 @@ vi.mock('../hooks/useAiConnectivity', () => ({
 vi.mock('../lib/firebase', async orig => ({ ...(await orig<object>()), isFirebaseAvailable: true, functionsInstance: { __fns: true } }));
 vi.mock('../lib/callables', () => ({ callGeneratePairingCode: vi.fn(async () => { throw new Error('no code'); }) }));
 vi.mock('../lib/StorageProvider', () => ({ useStorage: () => ({ driver: { onSaveError: () => () => {}, loadPreferences: () => Promise.resolve({}) }, mode: 'local', storageReady: true }) }));
-vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, firebaseAvailable: false }) }));
+vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: false }) }));
 
 import ProductLayout from '../components/layout/ProductLayout';
 import ChangelogView from '../pages/ChangelogView';

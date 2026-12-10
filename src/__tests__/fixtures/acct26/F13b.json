@@ -1,0 +1,140 @@
+{
+  "fixture": "F13b",
+  "release": "v0.61.0",
+  "commit": "ed151fe528be67080f6a01ce924fb87ac6b7f942",
+  "capturedBy": "/Users/william/Developer/acct26-evidence/Pilot-ACCT-SM/capture/scripts/v0.61.0-F13.test.tsx",
+  "planted": [],
+  "localStorage": {
+    "rp:local:product_fdb00000-0000-4000-8000-000000000001": "{\"id\":\"fdb00000-0000-4000-8000-000000000001\",\"name\":\"Owned Account Gamma\",\"description\":\"Account product later exported and imported locally\",\"createdAt\":\"2026-11-18T10:00:00.000Z\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\",\"schemaVersion\":2,\"sizeMapping\":[{\"label\":\"XS\",\"points\":5},{\"label\":\"S\",\"points\":10},{\"label\":\"M\",\"points\":20},{\"label\":\"L\",\"points\":40},{\"label\":\"XL\",\"points\":100},{\"label\":\"XXL\",\"points\":200},{\"label\":\"XXXL\",\"points\":300}],\"releases\":[{\"id\":\"fdb00000-0000-4000-8000-000000000005\",\"name\":\"Gamma release 1\",\"description\":\"\",\"order\":1}],\"sprints\":[],\"sprintCadenceWeeks\":2,\"themes\":[{\"id\":\"fdb00000-0000-4000-8000-000000000002\",\"name\":\"Gamma theme\",\"order\":1,\"color\":\"blue\",\"backboneItems\":[{\"id\":\"fdb00000-0000-4000-8000-000000000003\",\"name\":\"Gamma backbone\",\"description\":\"\",\"order\":1,\"ribItems\":[{\"id\":\"fdb00000-0000-4000-8000-000000000004\",\"name\":\"Gamma rib\",\"description\":\"\",\"order\":1,\"size\":\"M\",\"category\":\"core\",\"releaseAllocations\":[],\"progressHistory\":[],\"notes\":\"\"}]}]}],\"_originRef\":\"uid-U\",\"_changeLog\":[{\"t\":1794996000,\"op\":\"create\",\"entity\":\"product\"},{\"op\":\"add\",\"entity\":\"theme\",\"id\":\"fdb00000-0000-4000-8000-000000000002\",\"t\":1794996000,\"seq\":\"fdb00000-0000-4000-8000-000000000006\"},{\"op\":\"add\",\"entity\":\"backbone\",\"id\":\"fdb00000-0000-4000-8000-000000000003\",\"t\":1794996000,\"seq\":\"fdb00000-0000-4000-8000-000000000007\"},{\"op\":\"add\",\"entity\":\"rib\",\"id\":\"fdb00000-0000-4000-8000-000000000004\",\"t\":1794996000,\"seq\":\"fdb00000-0000-4000-8000-000000000008\"},{\"op\":\"add\",\"entity\":\"release\",\"id\":\"fdb00000-0000-4000-8000-000000000005\",\"t\":1794996000,\"seq\":\"fdb00000-0000-4000-8000-000000000009\"},{\"op\":\"import\",\"entity\":\"product\",\"source\":\"file\",\"t\":1795168800,\"seq\":\"fdb00000-0000-4000-8000-000000000010\"}]}",
+    "rp:local:products_index": "[{\"id\":\"fdb00000-0000-4000-8000-000000000001\",\"name\":\"Owned Account Gamma\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\"}]",
+    "spert-storage-mode": "local",
+    "spert-theme": "dark",
+    "spert_firstRun_seen": "true",
+    "spert_map_hint_dismissed": "1",
+    "spert_tos_accepted_version": "10-26-2026"
+  },
+  "sessionStorage": {},
+  "account": {
+    "spertstorymap_projects/fdb00000-0000-4000-8000-000000000001": {
+      "name": "Owned Account Gamma",
+      "description": "Account product later exported and imported locally",
+      "createdAt": "2026-11-18T10:00:00.000Z",
+      "updatedAt": "2026-11-18T10:00:00.000Z",
+      "schemaVersion": 2,
+      "sizeMapping": [
+        {
+          "label": "XS",
+          "points": 5
+        },
+        {
+          "label": "S",
+          "points": 10
+        },
+        {
+          "label": "M",
+          "points": 20
+        },
+        {
+          "label": "L",
+          "points": 40
+        },
+        {
+          "label": "XL",
+          "points": 100
+        },
+        {
+          "label": "XXL",
+          "points": 200
+        },
+        {
+          "label": "XXXL",
+          "points": 300
+        }
+      ],
+      "releases": [
+        {
+          "id": "fdb00000-0000-4000-8000-000000000005",
+          "name": "Gamma release 1",
+          "description": "",
+          "order": 1
+        }
+      ],
+      "sprints": [],
+      "sprintCadenceWeeks": 2,
+      "themes": [
+        {
+          "id": "fdb00000-0000-4000-8000-000000000002",
+          "name": "Gamma theme",
+          "order": 1,
+          "color": "blue",
+          "backboneItems": [
+            {
+              "id": "fdb00000-0000-4000-8000-000000000003",
+              "name": "Gamma backbone",
+              "description": "",
+              "order": 1,
+              "ribItems": [
+                {
+                  "id": "fdb00000-0000-4000-8000-000000000004",
+                  "name": "Gamma rib",
+                  "description": "",
+                  "order": 1,
+                  "size": "M",
+                  "category": "core",
+                  "releaseAllocations": [],
+                  "progressHistory": [],
+                  "notes": ""
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "_originRef": "uid-U",
+      "_changeLog": [
+        {
+          "t": 1794996000,
+          "op": "create",
+          "entity": "product"
+        },
+        {
+          "op": "add",
+          "entity": "theme",
+          "id": "fdb00000-0000-4000-8000-000000000002",
+          "t": 1794996000,
+          "seq": "fdb00000-0000-4000-8000-000000000006"
+        },
+        {
+          "op": "add",
+          "entity": "backbone",
+          "id": "fdb00000-0000-4000-8000-000000000003",
+          "t": 1794996000,
+          "seq": "fdb00000-0000-4000-8000-000000000007"
+        },
+        {
+          "op": "add",
+          "entity": "rib",
+          "id": "fdb00000-0000-4000-8000-000000000004",
+          "t": 1794996000,
+          "seq": "fdb00000-0000-4000-8000-000000000008"
+        },
+        {
+          "op": "add",
+          "entity": "release",
+          "id": "fdb00000-0000-4000-8000-000000000005",
+          "t": 1794996000,
+          "seq": "fdb00000-0000-4000-8000-000000000009"
+        }
+      ],
+      "owner": "uid-U",
+      "members": {
+        "uid-U": "owner"
+      }
+    },
+    "spertstorymap_settings/uid-U": {
+      "exportName": "Test Student U",
+      "exportId": "T-0002"
+    }
+  },
+  "notes": "F13's owned twin: owner uid-U, members {uid-U: owner}; account product fdb00000-0000-4000-8000-000000000001. Account side: the product made by the release's createFirestoreDriver(owner).createProduct against src/__tests__/fixtures/mergeFieldsFirestore.ts. U (signed in, Cloud) set export attribution through the cloud driver's writePreferences (spertstorymap_settings/uid-U), loaded the product with the cloud driver (_owner/_members re-attached) and ran the release's exportProduct with storageRef = uid (cloud fingerprinting); the downloaded bytes were taken from the Blob (the stand-in's getDoc was wrapped to add snap.id, which the SDK has and the stand-in lacks). Then StorageProvider mounted for uid-U, switchMode('local'), and the Products-page import path: parseImportFile -> detectConflicts/buildDefaultDecisions (none) -> applyImport(local driver) -> createProduct(throwOnError), which KEEPS the file's id: rp:local:product_<account id>. validateProduct stripped _owner/_members/_storageRef/_exportedBy/_exportedById and the import appended {op:'import', entity:'product', source:'file'}. uuids prefix fdb00000."
+}

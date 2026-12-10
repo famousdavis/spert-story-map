@@ -22,10 +22,10 @@ import { MemoryRouter } from 'react-router-dom';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import AppFooter from '../components/layout/AppFooter';
-import StorageStatusPill from '../components/ui/StorageStatusPill';
+import AccountChip from '../components/account/AccountChip';
 import { req } from './testHelpers';
 
-vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, firebaseAvailable: true }) }));
+vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: true }) }));
 vi.mock('../lib/StorageProvider', () => ({ useStorage: () => ({ mode: 'local' }) }));
 
 afterEach(cleanup);
@@ -74,7 +74,7 @@ const classes = (el: Element) => (el.getAttribute('class') ?? '').split(/\s+/).f
 const UTILITY_COLOUR = /(?:^|:)(?:text|bg|fill|stroke)-(?:\[|[a-z]+-\d|white|black)/;
 
 function renderChip() {
-  render(<StorageStatusPill onClick={() => {}} />);
+  render(<AccountChip />);
   return req(document.querySelector<HTMLElement>('[data-sf="chip"]'), 'the chip');
 }
 

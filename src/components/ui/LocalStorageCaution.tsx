@@ -2,8 +2,9 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { useStorage } from '../../lib/StorageProvider';
+import { useSyncExternalStore } from 'react';
+import { useAuth } from '../../lib/AuthProvider';
+import { loadPreferences } from '../../lib/storage';
 import {
   dismissLocalCaution,
   getLocalCaution,
@@ -11,33 +12,20 @@ import {
 } from '../../lib/localCaution';
 
 /**
- * The amber caution shown while projects are stored only in this browser.
+ * The amber caution shown while products are stored only in this browser.
  *
- * Shows on each page load in local mode unless Settings turns it off. "Got it"
- * hides it until the next page load (see `localCaution.ts`). Hidden until
- * preferences have loaded, so a user who turned it off never sees it flash.
- * The frame's caution notice (v0.57.0), in its notices slot; "Got it" is `.sf-notice-dismiss`.
- * Preferences are read in local mode only: in cloud mode it never shows.
+ * Shows on each page load once the app has SETTLED SIGNED OUT (ACCOUNT-CONTRACT §9.2, v0.62.0): never while restoring
+ * and never signed in. Settings can turn it off; "Got it" hides it until the next page load (see `localCaution.ts`).
+ * The switch is a browser setting, read here from `rp:local:preferences` directly in every state (§11.2): the account's
+ * settings never hold it. The frame's caution notice, in its notices slot; "Got it" is `.sf-notice-dismiss`.
  */
 export default function LocalStorageCaution() {
-  const { driver, mode } = useStorage();
+  const { status } = useAuth();
   const { dismissed, suppressed } = useSyncExternalStore(subscribeLocalCaution, getLocalCaution);
-  const [loaded, setLoaded] = useState<{ driver: unknown; suppressed: boolean } | null>(null);
-
-  useEffect(() => {
-    if (!driver || mode !== 'local') return;
-    let cancelled = false;
-    driver.loadPreferences().then(prefs => {
-      if (!cancelled) setLoaded({ driver, suppressed: !!prefs?.suppressLocalStorageWarning });
-    });
-    return () => { cancelled = true; };
-  }, [driver, mode]);
-
-  const prefsReady = loaded !== null && loaded.driver === driver;
-  // The switch's latest value wins while its driver is current: the saved
-  // preferences may not have caught up with it yet.
-  const off = suppressed && suppressed.driver === driver ? suppressed.value : loaded?.suppressed ?? true;
-  if (mode !== 'local' || !prefsReady || off || dismissed) return null;
+  if (status !== 'signedOut' || dismissed) return null;
+  // The switch's latest value wins: the saved preferences catch up after their debounce.
+  const off = suppressed ? suppressed.value : !!loadPreferences('local').suppressLocalStorageWarning;
+  if (off) return null;
 
   return (
     <div className="sf-notice sf-notice--caution">

@@ -10,7 +10,7 @@ import {
 } from 'firebase/firestore';
 import type { QuerySnapshot, DocumentData, DocumentSnapshot, FirestoreError, Firestore } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
-import { db, functionsInstance, isFirebaseAvailable } from '../lib/firebase';
+import { getDb, functionsInstance, isFirebaseAvailable } from '../lib/firebase';
 import type { Product, ProductUpdater } from '../types';
 import { applyAiOp, applyDrainOps, computeSafePrefix, type AiOpDoc } from '../lib/aiOps';
 import { selectSnapshotForWrite } from '../lib/aiSnapshot';
@@ -28,6 +28,17 @@ import {
   readSessionDoc, readOtherSessions, judgeOtherSessions, endOtherSessions,
 } from './aiSessionSwitch';
 import { classifyOwnRecord, resumeSessionDoc, createSessionDoc, type StartPlan } from './aiSessionStart';
+
+/**
+ * The CURRENT Firestore instance, read at each use and never held across an await (v0.62.0: a sign-out replaces it,
+ * and the old one refuses every call). Throws only when Firebase is not configured, which `startSession` has ruled
+ * out before calling this and which does not change while the page runs.
+ */
+function dbNow(): Firestore {
+  const db = getDb();
+  if (!db) throw new Error('Cloud storage unavailable.');
+  return db;
+}
 
 /** Firestore doc limit is 1 MB; 900 KB leaves headroom for metadata. */
 const SNAPSHOT_BYTE_LIMIT = 900_000;
@@ -117,6 +128,8 @@ export function useAiConnectivity(
 
   // ── Snapshot writer ─────────────────────────────────────────────────────────
   const writeSnapshot = useCallback(() => {
+    // The current instance, read here at the moment of use (v0.62.0 replaces it at a sign-out).
+    const db = getDb();
     if (!db || !productRef.current || !activeSessionIdRef.current) return;
     if (!consentReadRef.current) return; // single gate
     const sessionId = activeSessionIdRef.current;
@@ -211,7 +224,7 @@ export function useAiConnectivity(
       }
       retryTimerOpsRef.current = setTimeout(() => {
         retryTimerOpsRef.current = null;
-        if (activeSessionIdRef.current !== sessionId || !db) return;
+        if (activeSessionIdRef.current !== sessionId || !getDb()) return;
         resubscribeOpsRef.current?.(sessionId);
         setSessionState(prev => ({ ...prev, sessionActive: true }));
       }, 5_000);
@@ -248,7 +261,7 @@ export function useAiConnectivity(
       }
       retryTimerSessionRef.current = setTimeout(() => {
         retryTimerSessionRef.current = null;
-        if (activeSessionIdRef.current !== sessionId || !db) return;
+        if (activeSessionIdRef.current !== sessionId || !getDb()) return;
         resubscribeSessionRef.current?.(sessionId);
         setSessionState(prev => ({ ...prev, sessionActive: true }));
       }, 5_000);
@@ -258,13 +271,14 @@ export function useAiConnectivity(
 
   // ── Two attach helpers (the only paths that create listeners) ────────────────
   const resubscribeOps = useCallback((sessionId: string) => {
-    if (!db) return;
+    if (!getDb()) return;
     opsUnsubRef.current?.();
     const { onNext, onError } = makeOpHandlers(sessionId);
     opsUnsubRef.current = onSnapshot(buildOpsQuery(sessionId, getLastSeq(sessionId)), onNext, onError);
   }, [makeOpHandlers]);
 
   const resubscribeSession = useCallback((sessionId: string) => {
+    const db = getDb();
     if (!db) return;
     sessionUnsubRef.current?.();
     const { onNext, onError } = makeSessionHandlers(sessionId);
@@ -305,6 +319,7 @@ export function useAiConnectivity(
     const drainCeiling = highestSeenSeqRef.current;
     inNullWindowRef.current = false;
     preNullWindowSeqRef.current = 0;
+    const db = getDb();
     if (wasInNullWindow && drainCeiling > nullFloor && db) {
       // Detach old listener BEFORE getDocs. Ops arriving during the async
       // window are persisted; post-drain resubscription picks them up from
@@ -326,7 +341,7 @@ export function useAiConnectivity(
       // (localTeardown nulls activeSessionIdRef; check prevents resubscribing
       // into a torn-down session).
       const drainTimerId = setTimeout(() => {
-        if (!completed && !cancelled && activeSessionIdRef.current === sessionId && db) {
+        if (!completed && !cancelled && activeSessionIdRef.current === sessionId && getDb()) {
           timedOut = true;
           resubscribeOps(sessionId);
         }
@@ -345,7 +360,7 @@ export function useAiConnectivity(
         // Either way: skip the drain apply to avoid double-application.
         if (cancelled || timedOut) return;
         // Session guard: stopSession may have fired during getDocs.
-        if (activeSessionIdRef.current !== sessionId || !db) return;
+        if (activeSessionIdRef.current !== sessionId || !getDb()) return;
         const drainOps: AiOpDoc[] = snap.docs
           .map(d => ({
             seq: d.data().seq as number,
@@ -371,7 +386,7 @@ export function useAiConnectivity(
       }).catch(() => {
         clearTimeout(drainTimerId);
         completed = true;
-        if (!cancelled && !timedOut && activeSessionIdRef.current === sessionId && db) {
+        if (!cancelled && !timedOut && activeSessionIdRef.current === sessionId && getDb()) {
           resubscribeOps(sessionId);
         }
       });
@@ -387,6 +402,7 @@ export function useAiConnectivity(
   const startHeartbeat = useCallback((sessionId: string) => {
     if (heartbeatRef.current) clearInterval(heartbeatRef.current);
     const fire = async () => {
+      const db = getDb();
       if (!db || activeSessionIdRef.current !== sessionId) return;
       try {
         await updateDoc(doc(db, SESSIONS_COL, sessionId), {
@@ -411,6 +427,7 @@ export function useAiConnectivity(
 
   useEffect(() => {
     const onVisible = () => {
+      const db = getDb();
       if (!document.hidden && activeSessionIdRef.current && db) {
         updateDoc(doc(db, SESSIONS_COL, activeSessionIdRef.current), {
           browserConnectedAt: serverTimestamp(), openProductId: boundIdRef.current, // B15 R-6
@@ -435,6 +452,7 @@ export function useAiConnectivity(
   // ── Teardown (with server-side cleanup) ──────────────────────────────────────
   const teardown = useCallback(async (sessionId: string) => {
     localTeardown();
+    const db = getDb();
     if (db) {
       deleteDoc(doc(db, SESSIONS_COL, sessionId, 'snapshot', 'current')).catch(() => {});
     }
@@ -472,7 +490,7 @@ export function useAiConnectivity(
   // It also runs on every resume, where it creates nothing: it skips S3 and S4,
   // makes no lock query, checks `stillOpen()` once more and goes live.
   const createAndGoLive = useCallback(async (
-    database: Firestore, plan: StartPlan, openId: string, openName: string,
+    plan: StartPlan, openId: string, openName: string,
     consentRead: boolean, exp: Date, stillOpen: () => boolean,
   ): Promise<boolean> => {
     const { sessionId } = plan;
@@ -488,14 +506,19 @@ export function useAiConnectivity(
         // is in `replaced` when it is to be ended.
         const others = listRecordedSessions().filter(o => o.productId !== openId);
         if (plan.replaced) others.push(plan.replaced);
-        read = await readOtherSessions(database, others);
+        // Every Firestore call reads the CURRENT instance (v0.62.0): one held across an await
+        // could be a terminated one after a sign-out.
+        const forRead = getDb();
+        if (!forRead) return false;
+        read = await readOtherSessions(forRead, others);
         if (!stillOpen()) return false;
         setLastSeq(sessionId, 0);
         // Reset D5 refs so a fresh session starts with no null-window state.
         highestSeenSeqRef.current = 0;
         inNullWindowRef.current = false;
         preNullWindowSeqRef.current = 0;
-        if (!(await createSessionDoc(database, sessionId, openId, consentRead, exp))) return false;
+        const forCreate = getDb();
+        if (!forCreate || !(await createSessionDoc(forCreate, sessionId, openId, consentRead, exp))) return false;
         writeSessionRecord(openId, { sessionId, productName: openName, startedAt: Date.now() });
         if (!stillOpen()) return false;
         // Review -07: hold the lock from the moment the record names this session,
@@ -521,8 +544,7 @@ export function useAiConnectivity(
   // earlier product in one line (R-4). If the open product changes during any
   // await, nothing goes live (R-9); a doc already created stays recorded.
   const startSession = useCallback(async (consentRead: boolean): Promise<boolean> => {
-    const database = db;
-    if (!database || !isFirebaseAvailable || !product) return false;
+    if (!getDb() || !isFirebaseAvailable || !product) return false;
     if (startSessionInFlightRef.current) return false;
     startSessionInFlightRef.current = true;
     const openId = product.id;
@@ -534,7 +556,7 @@ export function useAiConnectivity(
       let plan: StartPlan = { sessionId: crypto.randomUUID(), prevConsentRead: null, replaced: null };
       if (record) {
         let view: SessionDocView;
-        try { view = await readSessionDoc(database, record.sessionId); }
+        try { view = await readSessionDoc(dbNow(), record.sessionId); }
         catch (err) { console.error('[AI] Session check failed:', err); return false; }
         plan = classifyOwnRecord(plan, record, view, openId);
         if (!stillOpen()) return false;
@@ -546,12 +568,12 @@ export function useAiConnectivity(
       }));
       // ── Resume path ──────────────────────────────────────────────────────
       if (plan.prevConsentRead !== null) {
-        const next = await resumeSessionDoc(database, plan, openId, consentRead, exp);
+        const next = await resumeSessionDoc(dbNow(), plan, openId, consentRead, exp);
         if (!next) return false;
         plan = next;
         if (!stillOpen()) return false;
       }
-      return await createAndGoLive(database, plan, openId, openName, consentRead, exp, stillOpen);
+      return await createAndGoLive(plan, openId, openName, consentRead, exp, stillOpen);
     } finally {
       startSessionInFlightRef.current = false;
     }
@@ -580,6 +602,7 @@ export function useAiConnectivity(
 
   // ── Change permissions ───────────────────────────────────────────────────────
   const changePermissions = useCallback(async (consentRead: boolean): Promise<boolean> => {
+    const db = getDb();
     if (!db || !activeSessionIdRef.current) return false;
     try {
       await updateDoc(doc(db, SESSIONS_COL, activeSessionIdRef.current), {
@@ -596,8 +619,9 @@ export function useAiConnectivity(
       scheduleSnapshot();
     } else {
       if (snapshotTimerRef.current) { clearTimeout(snapshotTimerRef.current); snapshotTimerRef.current = null; }
-      if (activeSessionIdRef.current) {
-        deleteDoc(doc(db, SESSIONS_COL, activeSessionIdRef.current, 'snapshot', 'current')).catch(() => {});
+      const again = getDb(); // after the await above: the current instance
+      if (activeSessionIdRef.current && again) {
+        deleteDoc(doc(again, SESSIONS_COL, activeSessionIdRef.current, 'snapshot', 'current')).catch(() => {});
       }
     }
     return true;

@@ -32,7 +32,7 @@ vi.mock('recharts', async orig => {
 // effect in the frame without end.
 const storage = vi.hoisted(() => ({ driver: { loadPreferences: () => Promise.resolve({}), writePreferences: () => {}, onSaveError: () => () => {} }, mode: 'local', storageReady: true }));
 vi.mock('../lib/StorageProvider', () => ({ useStorage: () => storage }));
-vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, firebaseAvailable: false }) }));
+vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: false }) }));
 
 import AppShell from '../components/layout/AppShell';
 import InsightsView from '../pages/InsightsView';

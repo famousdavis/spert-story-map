@@ -108,8 +108,9 @@ describe('the heading row and the page (§3, §7; D3)', () => {
       if (ok) marks++; else bad.push(t);
     }
     expect(bad).toEqual([]);
-    // 4 in What is, 2 in Connect AI, 1 in the data paragraph, 1 in the © line and 5 in the trademark line.
-    expect(marks).toBe(13);
+    // 4 in What is, 2 in Connect AI, 2 in the data paragraphs (v0.62.0: the account module's two), 1 in the © line
+    // and 5 in the trademark line.
+    expect(marks).toBe(14);
     expect(seen(about)).not.toMatch(/\bTM\b/);
   });
 });
@@ -201,13 +202,15 @@ describe('the shared sections (§7, frame-check\'s lib/contract.mjs)', () => {
     expectNewTab(req(more.querySelector('a'), 'more link'), `https://spertsuite.com/help/${HELP_TS.slug}`);
   });
 
-  it('Your data and storage: the two shared paragraphs, the Connect AI variant first, and none of its own', () => {
+  it('Your data and storage: the account module\'s two paragraphs (Connect AI variant), then the held sentence (v0.62.0, §11.3)', () => {
     const { sections } = renderAbout();
     const data = req(sections[4], 'data');
     expect(Array.from(data.querySelectorAll('p')).map(seen)).toEqual([
-      "Unless you sign in and choose cloud storage, SPERT® Story Map keeps your products in this browser, on this device, and sends them to no server except through Connect AI, while an assistant is connected. Clearing this site's data deletes them, so export a backup from time to time.",
-      'If you sign in, with Google or with a Microsoft work or school account, and choose cloud storage, your products are saved to your account in Google Firebase, over encrypted (HTTPS) connections. You can then open them on any device and share them with other people.',
+      "Until you sign in, SPERT® Story Map keeps your products in this browser, on this device, and sends them to no server except through Connect AI, while an assistant is connected. Clearing this site's data deletes them, so export a backup from time to time.",
+      "When you sign in, with Google or with a Microsoft work or school account, SPERT® Story Map shows and saves the products in your account in Google Firebase, over encrypted (HTTPS) connections, and you can open them on any device and share them with other people. The products already in this browser stay here until you move them into your account, and signing out shows them. Your account's products need a connection. Export a backup before you lose access to a work or school account.",
+      'Products you saved in this browser while signed in are kept for your account, and appear only when you sign in.',
     ]);
+    expect(req(document.querySelector('.sf-about'), 'about').getAttribute('data-sf-account')).toBe('1');
     expect(seen(document.body)).not.toContain('never leaves your device');
     expect(seen(document.body)).not.toContain('We recommend exporting a backup');
   });

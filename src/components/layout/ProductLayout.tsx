@@ -17,16 +17,32 @@ import { AI_CONSENT_KEY, AI_CONSENT_VERSION } from '../../lib/aiConstants';
 import { anySessionRecorded } from '../../lib/aiSessionRecords';
 import ConsentModal from '../ConnectAI/ConsentModal';
 import ConnectPanel from '../ConnectAI/ConnectPanel';
+import { UnreachableBody } from '../account/AccountBody';
+import { useAutoRetry } from '../../account/retry';
 
 /** On the Map and Sizing `main` runs full bleed (X2): the heading row and the notices go in the shared column there. */
 function ProductColumn({ canvas, children }: { canvas: boolean; children: ReactNode }) {
   return canvas ? <div className="sf-col">{children}</div> : <>{children}</>;
 }
 
+/** The body while there is no product to show: §9.4's error (signed in), the loading words, or "not found". */
+function ProductPlaceholder({ unreachable, loading, onRetry }: { unreachable: boolean; loading: boolean; onRetry: () => void }) {
+  if (unreachable) return <UnreachableBody onRetry={onRetry} />;
+  if (loading) return <p className="sf-below text-sm text-gray-600 dark:text-gray-300">Loading...</p>;
+  return (
+    <div className="sf-below">
+      <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">Product not found</p>
+      <Link to="/" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 text-sm font-medium">Back to Products</Link>
+    </div>
+  );
+}
+
 export default function ProductLayout() {
   const { productId } = useParams();
-  const { product, loading, lastSaved, updateProduct, undo, redo } = useProduct(productId);
+  const { product, loading, unreachable, retryLoad, lastSaved, updateProduct, undo, redo } = useProduct(productId);
   const { driver, mode } = useStorage();
+  // Signed in and settled (`mode` is 'cloud' exactly then, v0.62.0).
+  const signedIn = mode === 'cloud';
   const navigate = useNavigate();
   const [saveError, setSaveError] = useState(false);
   const location = useLocation();
@@ -80,31 +96,22 @@ export default function ProductLayout() {
   // and the cloud-only product is no longer reachable), go home
   // instead of showing "Product not found".
   useEffect(() => {
-    if (!loading && !product && mode === 'local') {
+    if (!loading && !product && !signedIn) {
       navigate('/', { replace: true });
     }
-  }, [loading, product, mode, navigate]);
+  }, [loading, product, signedIn, navigate]);
+
+  // §9.4 (C7): a product the account could not be read for keeps trying by itself.
+  useAutoRetry(unreachable && signedIn, retryLoad);
 
   // Inside the frame (FRAME26, v0.57.0): the navigation row already shows this product's tabs, read from the route,
   // so while the product loads, or cannot be found, only the body says so. On the Map and Sizing `main` runs full
   // bleed (X2), so the heading row and the product's notices sit in the shared column there.
-  if (loading) {
+  if (!product || loading || (unreachable && signedIn)) {
     return (
       <ProductColumn canvas={isCanvasView}>
         <HeadingRow>Product</HeadingRow>
-        <p className="sf-below text-sm text-gray-600 dark:text-gray-300">Loading...</p>
-      </ProductColumn>
-    );
-  }
-
-  if (!product) {
-    return (
-      <ProductColumn canvas={isCanvasView}>
-        <HeadingRow>Product</HeadingRow>
-        <div className="sf-below">
-          <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">Product not found</p>
-          <Link to="/" className="text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 text-sm font-medium">Back to Products</Link>
-        </div>
+        <ProductPlaceholder unreachable={unreachable && signedIn} loading={loading} onRetry={retryLoad} />
       </ProductColumn>
     );
   }
@@ -143,12 +150,12 @@ export default function ProductLayout() {
         <HeadingRow title={product.name} status={saved} toolbar={connectAi}>{product.name}</HeadingRow>
 
         {/* The product's own notices, below its heading row: they belong to this product on every tab, not to the
-            app, so they are not in the frame's notices slot. The save error's words are mode-aware: cloud failures
-            are usually a network issue, not quota exhaustion. */}
+            app, so they are not in the frame's notices slot. The save error's words follow signing in: an account's
+            failures are usually a network issue, not quota exhaustion. */}
         {saveError && (
           <div className="sf-notice sf-notice--error sf-below">
             <p>
-              {mode === 'cloud'
+              {signedIn
                 ? 'Changes may not have saved. Check your connection.'
                 : 'Your browser may be out of storage or in private mode. Latest changes may not have been saved.'}
             </p>

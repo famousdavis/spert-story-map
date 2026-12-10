@@ -16,7 +16,7 @@ import userEvent from '@testing-library/user-event';
 
 const storage = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock('../lib/StorageProvider', () => ({ useStorage: () => storage.value }));
-vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, status: 'signedOut' }) }));
 
 import { createLocalStorageDriver } from '../lib/storageDriver';
 import { flushPendingSaves } from '../lib/storage';

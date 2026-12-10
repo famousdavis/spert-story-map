@@ -8,6 +8,9 @@ import { LICENSE_URL } from '../lib/tosConstants';
 import { AI_PRIVACY_URL } from '../lib/aiConstants';
 import { copyrightYear } from '../lib/copyrightYear';
 import HeadingRow from '../components/layout/HeadingRow';
+import Segments from '../components/account/Segments';
+import { SM_WORDS } from '../account/words';
+import { aboutHeldText, aboutUntilSignInText, aboutWhenSignedInText } from '../lib/spert-account';
 
 /**
  * The About page (FRAME26 pass 3, contract §3 "About page" and §7 "About", v0.59.0). A capped screen (X4): the heading
@@ -56,7 +59,7 @@ export default function AboutView() {
   return (
     <>
       <HeadingRow>About <Title /></HeadingRow>
-      <div className="sf-about" data-sf="about">
+      <div className="sf-about" data-sf="about" data-sf-account="1">
         <section>
           <h2>What is <Title />?</h2>
           <p>
@@ -117,16 +120,9 @@ export default function AboutView() {
 
         <section>
           <h2>Your data and storage</h2>
-          <p>
-            Unless you sign in and choose cloud storage, <Title /> keeps your products in this browser, on this device,
-            and sends them to no server except through Connect AI, while an assistant is connected. Clearing this
-            site’s data deletes them, so export a backup from time to time.
-          </p>
-          <p>
-            If you sign in, with Google or with a Microsoft work or school account, and choose cloud storage, your
-            products are saved to your account in Google Firebase, over encrypted (HTTPS) connections. You can then
-            open them on any device and share them with other people.
-          </p>
+          <p><Segments value={aboutUntilSignInText(SM_WORDS, true)} /></p>
+          <p><Segments value={aboutWhenSignedInText(SM_WORDS)} /></p>
+          <p>{aboutHeldText(SM_WORDS)}</p>
         </section>
 
         <section className="sf-about-legal" data-sf="about-legal">

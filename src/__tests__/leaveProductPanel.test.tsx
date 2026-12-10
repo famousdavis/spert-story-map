@@ -75,7 +75,7 @@ vi.mock('firebase/firestore', () => ({
     return result;
   },
 }));
-vi.mock('../lib/firebase', () => ({ db: {}, isFirebaseAvailable: true, auth: null, functionsInstance: null }));
+vi.mock('../lib/firebase', () => ({ getDb: (() => { const d = {}; return () => d; })(), isFirebaseAvailable: true, auth: null, functionsInstance: null }));
 vi.mock('../lib/callables', () => ({
   callSendInvitationEmail: vi.fn(), callRevokeInvite: vi.fn(), callResendInvite: vi.fn(),
 }));

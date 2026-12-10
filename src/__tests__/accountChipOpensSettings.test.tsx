@@ -5,44 +5,74 @@
 // @vitest-environment jsdom
 
 /**
- * S1 of the FRAME26 follow-ups (v0.59.1). Signed in, the account chip's accessible name said "… click to open Cloud
- * Storage settings", but every click opens the app's Settings dialog, titled "Settings" since v0.58.0. A screen reader
- * announced one dialog and opened another. Now the name ends "open Settings": this test finds the chip in the real
- * frame by that name, clicks it, and requires the dialog that opens to be named as the chip's name says.
+ * S1 of the FRAME26 follow-ups (v0.59.1), under the account contract (v0.62.0, ACCOUNT-CONTRACT §4, §5): the chip's
+ * accessible name says what it opens. In the real frame, the chip named "Signed in as Ana. Open account." opens the
+ * dialog titled "Account" (`data-sf="account"`), and the chip named "Sign in" opens the dialog titled "Sign in". Focus
+ * starts on the title at every opening, and goes back to the chip on close. The Settings dialog is the navigation row's
+ * "Settings", never the chip's.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup, within } from '@testing-library/react';
+import { render, screen, cleanup, within, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const state = vi.hoisted(() => ({
-  mode: 'local',
-  storage: { driver: { loadPreferences: () => Promise.resolve({}), writePreferences: () => {}, onSaveError: () => () => {} }, storageReady: true, switchMode: () => {} },
+  signedIn: true,
+  storage: { driver: { loadPreferences: () => Promise.resolve({}), writePreferences: () => {}, onSaveError: () => () => {} }, storageReady: true, mode: 'local' },
 }));
-vi.mock('../lib/StorageProvider', () => ({ useStorage: () => ({ ...state.storage, mode: state.mode }) }));
+vi.mock('../lib/StorageProvider', () => ({ useStorage: () => state.storage }));
 vi.mock('../lib/AuthProvider', () => ({
-  useAuth: () => ({ user: { uid: 'u1', displayName: 'Ana Lima', email: 'ana@example.com' }, firebaseAvailable: false }),
+  useAuth: () => ({
+    user: state.signedIn ? { uid: 'u1', displayName: 'Ana Lima', email: 'ana@example.com' } : null,
+    status: state.signedIn ? 'signedIn' : 'signedOut',
+    firebaseAvailable: false,
+    signingIn: null,
+    signingOut: false,
+    unsent: null,
+  }),
 }));
 
 import AppShell from '../components/layout/AppShell';
+import { AccountProvider } from '../contexts/AccountProvider';
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); state.mode = 'local'; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); state.signedIn = true; });
 
-describe('the signed-in account chip opens the dialog its name says (S1)', () => {
-  it.each(['local', 'cloud'] as const)('%s storage: the chip named "Signed in as Ana — … storage — open Settings" opens "Settings"', async (mode) => {
-    state.mode = mode;
-    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
-    render(<MemoryRouter><Routes><Route element={<AppShell />}><Route path="/" element={<p>Products</p>} /></Route></Routes></MemoryRouter>);
+function renderFrame() {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+  render(
+    <MemoryRouter>
+      <AccountProvider>
+        <Routes><Route element={<AppShell />}><Route path="/" element={<p>Products</p>} /></Route></Routes>
+      </AccountProvider>
+    </MemoryRouter>,
+  );
+}
 
-    const chip = screen.getByRole('button', { name: `Signed in as Ana — ${mode} storage — open Settings` });
-    const name = chip.getAttribute('aria-label') ?? '';
-    expect(name).not.toMatch(/Cloud Storage/);
+describe('the account chip opens the dialog its name says (S1, §5)', () => {
+  it.each([
+    [true, 'Signed in as Ana. Open account.', 'Account'],
+    [false, 'Sign in', 'Sign in'],
+  ] as const)('signed in %s: the chip named "%s" opens the Account dialog titled "%s", focus on the title', async (signedIn, chipName, title) => {
+    state.signedIn = signedIn;
+    renderFrame();
+    const chip = screen.getByRole('button', { name: chipName });
     expect(screen.queryByRole('dialog')).toBeNull();
 
     await userEvent.click(chip);
-    const opened = name.replace(/^.* — open /, '');
-    expect(opened).toBe('Settings');
-    const dialog = screen.getByRole('dialog', { name: opened });
-    expect(within(dialog).getByRole('heading', { level: 2 }).textContent).toBe(opened);
+    const dialog = screen.getByRole('dialog', { name: title });
+    expect(dialog.getAttribute('data-sf')).toBe('account');
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    const heading = within(dialog).getByRole('heading', { level: 2 });
+    expect(heading.textContent).toBe(title);
+    expect(document.activeElement).toBe(heading);
+
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(chip);
+
+    // A second opening moves focus to the title again (§5: every opening).
+    await userEvent.click(chip);
+    await act(async () => {});
+    expect(document.activeElement).toBe(within(screen.getByRole('dialog', { name: title })).getByRole('heading', { level: 2 }));
   });
 });

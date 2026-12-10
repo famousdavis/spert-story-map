@@ -10,8 +10,10 @@ import App from './App'
 import SiteAnalytics from './components/SiteAnalytics'
 import { AuthProvider } from './lib/AuthProvider'
 import { StorageProvider } from './lib/StorageProvider'
+import { AccountProvider } from './contexts/AccountProvider'
 import { runLegacyMigration } from './lib/migrateLegacyKeys'
 import { initValidatorObserver } from './lib/validatorObserver'
+import { runBootPhase } from './account/boot'
 
 // Top-level await: migrate legacy localStorage keys (rp_* → rp:local:*)
 // BEFORE React mounts. The first read inside StorageProvider's effect
@@ -21,9 +23,12 @@ import { initValidatorObserver } from './lib/validatorObserver'
 // entry point.
 await runLegacyMigration();
 
-// Brief 10 §3f: read the observer flag ONCE, here, before React mounts. It must be
-// read before StorageProvider's effect binds the uid namespace (StorageProvider.tsx:60),
-// because the key is a bare literal and is never namespaced. Off by default; a
+// ACCT26 (v0.62.0): the account contract's boot phase, once per browser and before the first render. It records what
+// v0.61.0's keys say (old mode, the sign-in hint, a Terms check to verify once) and never throws.
+runBootPhase();
+
+// Brief 10 §3f: read the observer flag ONCE, here, before React mounts. The key is a
+// bare literal and is never namespaced. Off by default; a
 // no-op registration slot means the read seams cost nothing unless it is on.
 initValidatorObserver();
 
@@ -33,7 +38,9 @@ createRoot(document.getElementById('root')!).render(
     <BrowserRouter>
       <AuthProvider>
         <StorageProvider>
-          <App />
+          <AccountProvider>
+            <App />
+          </AccountProvider>
         </StorageProvider>
       </AuthProvider>
     </BrowserRouter>

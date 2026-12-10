@@ -16,7 +16,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const storage = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock('../lib/StorageProvider', () => ({ useStorage: () => storage.value }));
-vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, firebaseAvailable: false }) }));
+vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: false }) }));
 
 import ProductLayout from '../components/layout/ProductLayout';
 import AppShell from '../components/layout/AppShell';

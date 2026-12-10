@@ -33,11 +33,11 @@ vi.mock('firebase/functions', async () => {
   };
 });
 vi.mock('../lib/firebase', () => ({
-  db: { __db: true }, auth: null, functionsInstance: { __fns: true }, isFirebaseAvailable: true,
+  getDb: (() => { const d = { __db: true }; return () => d; })(), auth: null, functionsInstance: { __fns: true }, isFirebaseAvailable: true,
 }));
 const storage = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock('../lib/StorageProvider', () => ({ useStorage: () => storage.value }));
-vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, firebaseAvailable: true }) }));
+vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: true }) }));
 
 import { render, screen, cleanup, act, fireEvent, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';

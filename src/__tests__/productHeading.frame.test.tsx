@@ -41,7 +41,7 @@ const drv = vi.hoisted(() => ({
   loadPreferences: () => Promise.resolve({}),
 }));
 vi.mock('../lib/StorageProvider', () => ({ useStorage: () => ({ driver: drv, mode: S.mode, storageReady: true }) }));
-vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, firebaseAvailable: false }) }));
+vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: false }) }));
 
 import AppShell from '../components/layout/AppShell';
 import ProductLayout from '../components/layout/ProductLayout';

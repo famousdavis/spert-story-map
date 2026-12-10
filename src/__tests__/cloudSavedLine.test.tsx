@@ -49,7 +49,7 @@ vi.mock('firebase/firestore', () => ({
   runTransaction: vi.fn(),
 }));
 
-vi.mock('../lib/firebase', () => ({ db: {}, isFirebaseAvailable: false, auth: null, functionsInstance: null }));
+vi.mock('../lib/firebase', () => ({ getDb: (() => { const d = {}; return () => d; })(), isFirebaseAvailable: false, auth: null, functionsInstance: null }));
 
 let storage: { driver: StorageDriver; mode: 'cloud'; storageReady: boolean };
 vi.mock('../lib/StorageProvider', () => ({ useStorage: () => storage }));

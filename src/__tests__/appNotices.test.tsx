@@ -25,7 +25,8 @@ import { MemoryRouter, Route, Routes, useNavigate, type NavigateFunction } from 
 
 const storage = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock('../lib/StorageProvider', () => ({ useStorage: () => storage.value }));
-vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, firebaseAvailable: false }) }));
+const auth = vi.hoisted(() => ({ status: 'signedOut' as 'signedOut' | 'restoring' | 'signedIn' }));
+vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, status: auth.status, firebaseAvailable: false }) }));
 
 import { createLocalStorageDriver } from '../lib/storageDriver';
 import { createSampleProduct } from '../lib/sampleData';
@@ -85,6 +86,7 @@ const settle = () => act(async () => { await new Promise(r => setTimeout(r, 0));
 beforeEach(() => {
   localStorage.clear();
   resetLocalCaution();
+  auth.status = 'signedOut';
   storage.value = { driver, mode: 'local', storageReady: true };
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
   vi.stubGlobal('fetch', () => Promise.resolve(new Response('## Version 0.0.1 (2026-01-01)')));
@@ -127,23 +129,31 @@ describe('local-storage caution', () => {
     expect(follows(screen.getByText(TERMS), caution)).toBe(true);
   });
 
-  it('never shows in cloud mode, and does not read preferences there', async () => {
-    const loadPreferences = vi.fn(driver.loadPreferences);
-    storage.value = { driver: { ...driver, loadPreferences }, mode: 'cloud', storageReady: true };
-    renderApp('/about');
-    await screen.findByText(TERMS);
-    await settle();
-    expect(screen.queryByText(CAUTION)).toBeNull();
-    expect(loadPreferences).not.toHaveBeenCalled();
+  it('shows only once settled signed out: never signed in, never while restoring (v0.62.0, §9.2)', async () => {
+    for (const status of ['signedIn', 'restoring'] as const) {
+      auth.status = status;
+      storage.value = { driver, mode: status === 'signedIn' ? 'cloud' : 'local', storageReady: status === 'signedIn' };
+      renderApp('/about');
+      await screen.findByText(TERMS);
+      await settle();
+      expect(screen.queryByText(CAUTION), status).toBeNull();
+      cleanup();
+    }
   });
 
-  it('stays hidden until preferences load, so a user who turned it off never sees it flash', async () => {
-    const pending: StorageDriver = { ...driver, loadPreferences: () => new Promise(() => {}) };
-    storage.value = { driver: pending, mode: 'local', storageReady: true };
+  it('reads the switch from rp:local:preferences directly, never through the driver (v0.62.0, §11.2)', async () => {
+    const loadPreferences = vi.fn((): ReturnType<StorageDriver['loadPreferences']> => new Promise(() => {}));
+    storage.value = { driver: { ...driver, loadPreferences }, mode: 'local', storageReady: true };
+    localStorage.setItem('rp:local:preferences', JSON.stringify({ suppressLocalStorageWarning: true }));
     renderApp('/about');
     await screen.findByText(TERMS);
     await settle();
     expect(screen.queryByText(CAUTION)).toBeNull();
+    cleanup();
+    localStorage.setItem('rp:local:preferences', JSON.stringify({ suppressLocalStorageWarning: false }));
+    renderApp('/about');
+    expect(await screen.findByText(CAUTION)).toBeTruthy();
+    expect(loadPreferences).not.toHaveBeenCalled();
   });
 
   it('does not show when Settings has turned it off', async () => {

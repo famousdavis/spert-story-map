@@ -27,7 +27,7 @@ export interface CloudRow { id: string; data: unknown }
 export interface UploadMatch { cloudId: string; cloudName: string }
 
 type Entry = Record<string, unknown>;
-interface UploadRecord { source: unknown; seqBefore: string | null }
+interface UploadRecord { source: unknown; seqBefore: string | null; t: unknown }
 interface OwnedRow { row: CloudRow; records: UploadRecord[]; createdAt: unknown; origin: string | null }
 export interface CloudIndex { byId: Map<string, CloudRow>; owned: OwnedRow[] }
 
@@ -65,7 +65,7 @@ function uploadRecords(entries: Entry[], uid: string): UploadRecord[] {
   entries.forEach((entry, i) => {
     if (entry.op !== 'cloud-migration' || entry.uid !== uid) return;
     const before = entries[i - 1]?.seq;
-    records.push({ source: entry.source, seqBefore: isText(before) ? before : null });
+    records.push({ source: entry.source, seqBefore: isText(before) ? before : null, t: entry.t });
   });
   return records;
 }
@@ -90,6 +90,35 @@ function recordMatches(record: UploadRecord, owned: OwnedRow, local: Product, lo
 function findByHistory(local: Product, index: CloudIndex): OwnedRow | undefined {
   const localSeqs = new Set(logEntries(local).map(e => e.seq).filter(isText));
   return index.owned.find(o => o.records.some(r => recordMatches(r, o, local, localSeqs)));
+}
+
+/** A matched upload: the cloud row, and the `t` (whole seconds) of the `cloud-migration` entry that decided it. */
+export interface UploadEntryMatch { row: CloudRow; t: number | null }
+
+const seconds = (t: unknown): number | null => (typeof t === 'number' && Number.isFinite(t) ? t : null);
+
+/**
+ * (b), with the deciding entry (v0.62.0, BUILD-SPEC §5 step 2): the first owned row whose upload record says it holds
+ * `local`, and that record's `t`. The account phase compares the local `updatedAt` with it (L-11).
+ */
+export function matchByHistory(local: Product, index: CloudIndex): UploadEntryMatch | undefined {
+  const localSeqs = new Set(logEntries(local).map(e => e.seq).filter(isText));
+  for (const o of index.owned) {
+    const r = o.records.find(rec => recordMatches(rec, o, local, localSeqs));
+    if (r) return { row: o.row, t: seconds(r.t) };
+  }
+  return undefined;
+}
+
+/**
+ * (c), with an entry to time it by (v0.62.0): today's origin rule, and the latest `t` among this user's
+ * `cloud-migration` entries on that row (null when the row has none, as after a replace import).
+ */
+export function matchByOrigin(local: Product, index: CloudIndex, shared: ReadonlySet<string>): UploadEntryMatch | undefined {
+  const o = findByOrigin(local, index, shared);
+  if (!o) return undefined;
+  const ts = o.records.map(r => seconds(r.t)).filter((t): t is number => t !== null);
+  return { row: o.row, t: ts.length > 0 ? Math.max(...ts) : null };
 }
 
 /** (b) had nothing to decide on this product: no record, or only records with no `source` and no `seq` before. */

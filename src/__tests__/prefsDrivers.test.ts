@@ -14,7 +14,7 @@ import { isDeepStrictEqual } from 'node:util';
 const h = vi.hoisted(() => ({
   fs: null as unknown as ReturnType<typeof import('./fixtures/mergeFieldsFirestore').createMergeFieldsFirestore>,
 }));
-vi.mock('../lib/firebase', () => ({ db: {}, auth: null, functionsInstance: null, isFirebaseAvailable: true }));
+vi.mock('../lib/firebase', () => ({ getDb: (() => { const d = {}; return () => d; })(), auth: null, functionsInstance: null, isFirebaseAvailable: true }));
 vi.mock('firebase/firestore', async () => {
   const { createMergeFieldsFirestore } = await import('./fixtures/mergeFieldsFirestore');
   h.fs ??= createMergeFieldsFirestore();

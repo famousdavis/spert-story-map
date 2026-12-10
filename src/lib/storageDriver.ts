@@ -30,6 +30,7 @@ import {
   onSaveError as _onSaveError,
 } from './storage';
 import { dismissGuardedLoad } from './cloudLoadNotices';
+import { markTouched } from '../account/touched';
 
 // Re-export Firestore driver from dedicated module
 export { createFirestoreDriver } from './firestoreDriver';
@@ -65,6 +66,7 @@ export function createLocalStorageDriver(): StorageDriver {
      *                       specific products (the import pipeline).
      */
     async createProduct(product: Product, options?: { throwOnError?: boolean }) {
+      markTouched(product.id);
       if (options?.throwOnError) {
         _saveProductImmediateOrThrow(product);
       } else {
@@ -73,11 +75,13 @@ export function createLocalStorageDriver(): StorageDriver {
     },
 
     saveProduct(product: Product) {
+      markTouched(product.id);
       _saveProduct(product);
       return Promise.resolve();
     },
 
     saveProductImmediate(product: Product) {
+      markTouched(product.id);
       _saveProductImmediate(product);
       return Promise.resolve();
     },
@@ -94,6 +98,7 @@ export function createLocalStorageDriver(): StorageDriver {
      * instead of being silently dropped.
      */
     async replaceProduct(product: Product) {
+      markTouched(product.id);
       const existing = _loadProduct(product.id);
       const merged: Product = {
         ...product,

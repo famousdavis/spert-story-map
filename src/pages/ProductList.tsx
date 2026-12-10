@@ -6,7 +6,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import type React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { exportProduct, createNewProduct, duplicateProduct, loadProductIndex as loadLocalIndex } from '../lib/storage';
+import { exportProduct, createNewProduct, duplicateProduct } from '../lib/storage';
 import { exportAllProductsBundled } from '../lib/importExport';
 import { useImportState } from '../hooks/useImportState';
 import { useProjectOrder } from '../hooks/useProjectOrder';
@@ -35,8 +35,10 @@ import ProjectDialog, { type ProjectEdits } from '../components/product/ProjectD
 import DeleteProjectDialog from '../components/product/DeleteProjectDialog';
 import { findTile, findTileControl } from '../components/product/tile-focus';
 import ShareDialog from '../components/product/ShareDialog';
-import { LocalSignedInLine, LocalOrphanNote } from '../components/product/LocalStoreNotes';
 import { useExportAll } from '../components/product/useExportAll';
+import { useAccount } from '../contexts/accountContext';
+import { UnreachableBody } from '../components/account/AccountBody';
+import { listAllRecords } from '../account/records';
 import type { MemberRole, Product, StorageDriver } from '../types';
 
 function enrichProduct(product: Product) {
@@ -53,6 +55,26 @@ function enrichProduct(product: Product) {
 
 /** A Product plus the derived figures its tile displays. */
 type EnrichedProduct = ReturnType<typeof enrichProduct>;
+
+/**
+ * Each project on its own: one that cannot be summarised is left off the list rather than leaving the whole list
+ * empty. The shape guard on both read paths makes this unreachable; this is the containment behind it.
+ */
+function enrichAll(all: Product[]): EnrichedProduct[] {
+  return all.filter(Boolean).flatMap(p => {
+    try {
+      return [enrichProduct(p)];
+    } catch (e) {
+      console.warn('[load-guard] project left off the list:', p.id, e instanceof Error ? e.name : 'Error');
+      return [];
+    }
+  });
+}
+
+/** This browser's products kept as copies after a move into an account (§7.4): the tile's marker, signed out. */
+function keptCopyIds(): Set<string> {
+  return new Set(listAllRecords().filter(r => r.src === 'local' && r.rec.state === 'kept').map(r => r.id));
+}
 
 type DialogState = { kind: 'new' } | { kind: 'edit'; id: string; name: string; description: string };
 type DeleteTarget = { id: string; name: string; next?: string; prev?: string };
@@ -95,7 +117,6 @@ export default function ProductList() {
   const [announcement, setAnnouncement] = useState('');
   const announceTimerRef = useRef<number | null>(null);
   const [cloudDataLoaded, setCloudDataLoaded] = useState(false);
-  const [localOrphanCount, setLocalOrphanCount] = useState(0);
   const [shareTarget, setShareTarget] = useState<{ id: string; name: string } | null>(null);
   // One-shot banner shown when useProduct redirects here with router state
   // because of a permission-denied (collaborator removed mid-session OR
@@ -109,7 +130,14 @@ export default function ProductList() {
   // failures from either screen.
   const [saveError, setSaveError] = useState(false);
   const { user } = useAuth();
-  const isCloudMode = mode === 'cloud';
+  // Signed in and settled: the account's driver is in use (`mode` is 'cloud' exactly then, v0.62.0).
+  const signedIn = mode === 'cloud';
+  const account = useAccount();
+  // §9.4 (K7): the account's list could not be read. Never an empty list; the account provider retries by itself.
+  const unreachable = signedIn && account.accountLoad === 'unreachable';
+  // With the account provider, its first server read feeds this page (C-22); without it (a page mounted alone) the
+  // page reads for itself.
+  const viaAccount = signedIn && account.accountLoad !== 'idle';
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -123,50 +151,64 @@ export default function ProductList() {
   const sampleInFlightRef = useRef(false);
 
   const order = useProjectOrder(driver, products);
-  // R71 R-6: Export All bundles every product the driver lists; in Local mode that is everyone's.
-  const exportAll = useExportAll(driver, mode === 'local', products.length, () => { if (driver) void exportAllProductsBundled(driver, driver.getWorkspaceId()); });
+  // R71 R-6: Export All bundles every product the driver lists; signed out that is everyone's who uses this browser.
+  const exportAll = useExportAll(driver, !signedIn, products.length, () => { if (driver) void exportAllProductsBundled(driver, driver.getWorkspaceId()); });
   const { refreshStarted, listed } = order;
   // v0.56.0 (R-3): the grid waits for the first settings read too, so an archived tile never shows
   // and then vanishes.
   const loading = loadedFor !== driver || order.settings.status === 'loading';
 
-  /** The list as loaded, or null; also shown. */
+  /** Shows a loaded list. */
+  const show = useCallback((allProducts: Product[], gen: number): EnrichedProduct[] => {
+    const detailed = enrichAll(allProducts);
+    listed(detailed, gen);
+    setProducts(detailed);
+    if (signedIn) setCloudDataLoaded(true);
+    setLoadedFor(driver);
+    return detailed;
+  }, [driver, signedIn, listed]);
+
+  const { markUnreachable } = account;
+  /**
+   * The list as loaded, or null; also shown. Signed in, every read is from the server (K7): a failure is §9.4, never an
+   * empty list, and the account provider then retries by itself.
+   */
   const refresh = useCallback(async (): Promise<EnrichedProduct[] | null> => {
     if (!driver) return null;
     const gen = refreshStarted();
+    let allProducts: Product[];
     try {
-      const allProducts = await driver.loadProductIndex();
-      // Each project on its own: one that cannot be summarised is left off the
-      // list rather than leaving the whole list empty. The shape guard on both
-      // read paths makes this unreachable; this is the containment behind it.
-      const detailed = allProducts.filter(Boolean).flatMap(p => {
-        try {
-          return [enrichProduct(p)];
-        } catch (e) {
-          console.warn('[load-guard] project left off the list:', p.id, e instanceof Error ? e.name : 'Error');
-          return [];
-        }
-      });
-      listed(detailed, gen);
-      setProducts(detailed);
-      if (mode === 'cloud') setCloudDataLoaded(true);
-      // In cloud mode, detect local projects that weren't migrated: rp:local, this browser's
-      // one product store since v0.56.1 (R71), which is also the default; 'local' is kept
-      // explicit so the read cannot follow any future namespace binding.
-      if (mode === 'cloud' && detailed.length === 0) {
-        setLocalOrphanCount(loadLocalIndex('local').length);
-      } else {
-        setLocalOrphanCount(0);
+      allProducts = await driver.loadProductIndex();
+    } catch (e) {
+      if (!signedIn) {
+        setLoadedFor(driver);
+        throw e;
       }
-      return detailed;
-    } finally {
-      setLoadedFor(driver);
+      markUnreachable();
+      return null;
     }
-  }, [driver, mode, refreshStarted, listed]);
+    return show(allProducts, gen);
+  }, [driver, signedIn, refreshStarted, show, markUnreachable]);
 
+  // The first list: signed out, read now; signed in, the account's first server read once it is ready (C-22), and a
+  // fresh read whenever the account asks (a move's Close, a retry that succeeded).
+  const usedFirstListRef = useRef<unknown>(null);
+  const { accountLoad, firstList, listVersion } = account;
   useEffect(() => {
-    if (storageReady) refresh();
-  }, [storageReady, refresh]);
+    if (!storageReady) return;
+    if (!viaAccount) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the list is loaded data; refresh sets it when it arrives
+      void refresh();
+      return;
+    }
+    if (accountLoad !== 'ready' || !firstList || firstList.driver !== driver) return;
+    if (usedFirstListRef.current !== firstList) {
+      usedFirstListRef.current = firstList;
+      show(firstList.products, refreshStarted());
+      return;
+    }
+    void refresh();
+  }, [storageReady, viaAccount, accountLoad, firstList, listVersion, driver, refresh, show, refreshStarted]);
   const refreshList = useCallback(async () => { await refresh(); }, [refresh]);
 
   // Reset cloud hydration flag when mode or driver changes (e.g., uid-change
@@ -230,13 +272,13 @@ export default function ProductList() {
   useEffect(() => {
     if (!INVITATIONS_ENABLED) return;
     const onModelsChanged = async () => {
-      if (mode !== 'cloud') return;
+      if (!signedIn) return;
       setCloudDataLoaded(false);
       await refresh();
     };
     window.addEventListener('spert:models-changed', onModelsChanged);
     return () => window.removeEventListener('spert:models-changed', onModelsChanged);
-  }, [mode, refresh]);
+  }, [signedIn, refresh]);
 
   // Focus moves from an effect, after the re-render that shows the result: never from a handler
   // or a dialog's cleanup, which run before the list holds it.
@@ -402,8 +444,9 @@ export default function ProductList() {
     navigate(`/product/${id}/structure`);
   };
 
+  const kept = signedIn ? null : keptCopyIds();
   const gridProjects: GridProject[] = archive.shown.map(p => {
-    const role = roleOf(p, isCloudMode, user?.uid);
+    const role = roleOf(p, signedIn, user?.uid);
     return {
       ...p,
       color: prefOf(archive.prefs, p.id).color,
@@ -412,8 +455,9 @@ export default function ProductList() {
       isShared: !!(p._owner && user && p._owner !== user.uid),
       canEdit: role === 'owner' || role === 'editor',
       canDelete: role === 'owner',
-      canLeave: canLeaveOf(p, isCloudMode, user?.uid),
-      showShare: isCloudMode && role === 'owner',
+      canLeave: canLeaveOf(p, signedIn, user?.uid),
+      showShare: signedIn && role === 'owner',
+      keptCopy: kept?.has(p.id) ?? false,
     };
   });
 
@@ -430,14 +474,17 @@ export default function ProductList() {
     <div ref={mainRef}>
       <ProjectsToolbar
         hasProjects={products.length > 0}
-        importDisabled={(mode === 'cloud' && !cloudDataLoaded) || importPhase.tag === 'applying'}
+        importDisabled={unreachable || (signedIn && !cloudDataLoaded) || importPhase.tag === 'applying'}
+        createDisabled={unreachable}
         newProjectRef={newProjectRef}
         onExportAll={exportAll.onExportAll}
         onImport={() => fileInputRef.current?.click()}
         onLoadSample={handleLoadSample}
         onNewProject={openNew}
       />
-      {showFilters && (
+      {unreachable && <UnreachableBody onRetry={account.retryAccountLoad} />}
+
+      {showFilters && !unreachable && (
         <div className="sf-below flex flex-col items-start gap-2" data-sf="filters">
           {archive.archivedCount > 0 && <ShowArchivedFilter count={archive.archivedCount} checked={archive.showArchived} onChange={archive.setShowArchived} />}
           {settingsUnread && <GridNote text={SETTINGS_UNREAD_NOTICE} />}
@@ -481,7 +528,7 @@ export default function ProductList() {
       {saveError && (
         <div className="sf-notice sf-notice--error sf-below">
           <p>
-            {mode === 'cloud'
+            {signedIn
               ? 'Changes may not have saved. Check your connection.'
               : 'Your browser may be out of storage or in private mode. Latest changes may not have been saved.'}
           </p>
@@ -503,13 +550,9 @@ export default function ProductList() {
         archivedNote={archive.importNote}
       />
 
-      <LocalSignedInLine show={mode === 'local' && !!user} />
       {exportAll.dialog}
 
-      {/* Cloud orphan warning */}
-      <LocalOrphanNote count={localOrphanCount} />
-
-      <ProductsBody
+      {!unreachable && <ProductsBody
         loading={loading}
         settingsUnread={settingsUnread}
         listedCount={products.length}
@@ -531,7 +574,7 @@ export default function ProductList() {
         onPickColor={archive.pickColor}
         onArchive={archive.archiveId}
         onUnarchive={archive.unarchiveId}
-      />
+      />}
 
       {/* What Clone and Archive did, for a screen reader: the tile may be out of sight. Load Sample leaves the page,
           so it speaks through the app's own region (AppShell's AppAnnouncer). */}

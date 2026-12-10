@@ -4,7 +4,8 @@
 
 // @vitest-environment jsdom
 // v0.55.9 (BRIEF_product-rename-v3 D3, D10, D10a): the invitation banner, through the real component
-// with the landing state, sign-in and storage mocked (never a real sign-in).
+// with the landing state and sign-in mocked (never a real sign-in). v0.62.0 (ACCOUNT-CONTRACT §10): the
+// signed-out words are the account module's, and the claimed line has no local-mode tail.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { render, screen, cleanup } from '@testing-library/react';
@@ -12,42 +13,42 @@ import { render, screen, cleanup } from '@testing-library/react';
 const state = vi.hoisted(() => ({
   landing: { state: 'idle', claimedNames: [] } as { state: string; claimedNames: string[]; failureMessage?: string },
   user: null as { uid: string } | null,
-  mode: 'local' as 'local' | 'cloud',
 }));
 vi.mock('../hooks/useInvitationLanding', () => ({
   useInvitationLanding: () => ({ ...state.landing, dismiss: () => {} }),
 }));
-vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: state.user, firebaseAvailable: true }) }));
-vi.mock('../lib/StorageProvider', () => ({ useStorage: () => ({ mode: state.mode }) }));
-vi.mock('../hooks/useSignInWithTosGate', () => ({
-  useSignInWithTosGate: () => ({ signIn: () => {}, authError: null, showTosConsent: false, onTosCancel: () => {}, onTosAccepted: () => {} }),
+vi.mock('../lib/AuthProvider', () => ({
+  useAuth: () => ({ user: state.user, status: state.user ? 'signedIn' : 'signedOut', firebaseAvailable: true, signingIn: null }),
 }));
 
 import InvitationBanner from '../components/ui/InvitationBanner';
 
-afterEach(() => { cleanup(); state.user = null; state.mode = 'local'; });
+afterEach(() => { cleanup(); state.user = null; });
 
 const text = () => (document.body.textContent ?? '').replace(/\s+/g, ' ');
 
 describe('the invitation banner', () => {
-  it('signed out: invited to collaborate in the app, no noun (D10a, A56)', () => {
+  it('signed out: the account module\'s invitation line, the product noun, and the two sign-in buttons (§10)', () => {
     state.landing = { state: 'pre_auth', claimedNames: [] };
     render(<InvitationBanner />);
-    expect(screen.getByText("You've been invited to collaborate in SPERT Story Map.")).toBeInTheDocument();
+    expect(text()).toContain("You've been invited to a SPERT® Story Map product. Sign in with the email address that received this invitation.");
+    expect(screen.getByRole('button', { name: /Sign in with Google/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Sign in with Microsoft/ })).toBeInTheDocument();
+    expect(text()).not.toContain('Sign in to accept the invitation.');
   });
 
-  it('claimed in local mode, one name: "view it" (D10, A57)', () => {
+  it('claimed, one name: the claim line, and no local-mode tail (§10: every local-mode tail is deleted)', () => {
     state.landing = { state: 'claimed', claimedNames: ['Alpha'] };
     render(<InvitationBanner />);
     expect(text()).toContain('You now have access to: Alpha');
-    expect(text()).toContain('Switch to Cloud Storage in Settings to view it.');
+    expect(text()).not.toContain('Switch to Cloud Storage');
   });
 
-  it('claimed in local mode, two names: "view them" (D10, A57)', () => {
+  it('claimed, two names: both named, and no local-mode tail', () => {
     state.landing = { state: 'claimed', claimedNames: ['Alpha', 'Beta'] };
     render(<InvitationBanner />);
     expect(text()).toContain('You now have access to: Alpha, Beta');
-    expect(text()).toContain('Switch to Cloud Storage in Settings to view them.');
+    expect(text()).not.toContain('Switch to Cloud Storage');
   });
 
   // v0.59.3 (WI-3): "We couldn't match this invitation… ask the person who invited you to resend" is gone. It showed

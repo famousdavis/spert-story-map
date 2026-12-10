@@ -20,7 +20,7 @@ import { describe, it, expect, afterEach, beforeAll, vi } from 'vitest';
 import { screen, cleanup, fireEvent, within } from '@testing-library/react';
 
 vi.mock('../lib/StorageProvider', () => ({ useStorage: () => ({ driver: null, mode: 'local', storageReady: true }) }));
-vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, status: 'signedOut' }) }));
 
 import StructureView from '../pages/StructureView';
 import StoryMapView from '../pages/StoryMapView';

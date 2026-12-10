@@ -9,7 +9,9 @@
 // must be signed out, so the next sign-in asks them to accept again; a user whose
 // acceptance names the October 26 editions ('10-26-2026') must be let through.
 // These run the real AuthProvider and tosHelpers; only the Firebase edges and the
-// sign-out cleanup are replaced. The version strings are written out on purpose:
+// account's shared sign-out steps are replaced. Since v0.62.0 (ACCOUNT-CONTRACT §9.1)
+// a current stored acceptance passes without a read, and the record is written after
+// an interactive sign-in, not at every load. The version strings are written out on purpose:
 // importing TOS_VERSION would make every case pass whatever the constant said.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -22,6 +24,7 @@ const hoisted = vi.hoisted(() => ({
   onRecord: null as string | null,
   signOutCleanupMock: vi.fn(() => Promise.resolve()),
   setDocMock: vi.fn((..._args: unknown[]) => Promise.resolve()),
+  user: null as unknown,
 }));
 
 vi.mock('firebase/auth', () => ({
@@ -31,9 +34,14 @@ vi.mock('firebase/auth', () => ({
       hoisted.listener = null;
     };
   },
-  signInWithPopup: vi.fn(),
-  GoogleAuthProvider: class {},
-  OAuthProvider: class {},
+  // The popup: Firebase reports the user to the observer first, then the popup resolves.
+  signInWithPopup: vi.fn(async () => {
+    await hoisted.listener?.(hoisted.user);
+    return { user: hoisted.user };
+  }),
+  signOut: vi.fn(() => Promise.resolve()),
+  GoogleAuthProvider: class { setCustomParameters() {} },
+  OAuthProvider: class { setCustomParameters() {} },
 }));
 
 vi.mock('firebase/firestore', () => ({
@@ -48,7 +56,7 @@ vi.mock('firebase/firestore', () => ({
 
 vi.mock('../lib/firebase', () => ({
   auth: { __fake: 'auth' },
-  db: { __fake: 'db' },
+  getDb: (() => { const d = { __fake: 'db' }; return () => d; })(),
   // v0.59.3 (WI-3): the claim module reads it. Non-null, so these tests still reach the refusing callable as before.
   functionsInstance: { __fake: 'functions' },
   isFirebaseAvailable: true,
@@ -58,7 +66,10 @@ vi.mock('../lib/callables', () => ({
   callClaimPendingInvitations: vi.fn(() => Promise.reject(new Error('n/a'))),
 }));
 
-vi.mock('../lib/signOutCleanup', () => ({ signOutCleanup: hoisted.signOutCleanupMock }));
+vi.mock('../account/session', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../account/session')>()),
+  runSharedSteps: hoisted.signOutCleanupMock,
+}));
 
 vi.mock('../lib/aiSessionTeardown', () => ({ endAiSessionForSignOut: vi.fn(() => Promise.resolve()) }));
 
@@ -77,6 +88,8 @@ const user = {
   emailVerified: true,
   providerData: [{ providerId: 'google.com' }],
 };
+
+hoisted.user = user;
 
 async function signIn() {
   const wrapper = ({ children }: { children: ReactNode }) => <AuthProvider>{children}</AuthProvider>;
@@ -108,8 +121,10 @@ describe('Terms and Privacy Policy 1.4 (October 26, 2026): who is asked to accep
     const auth = await signIn();
 
     expect(hoisted.signOutCleanupMock).toHaveBeenCalledTimes(1);
+    // §8.2: the shared steps sign out and remove the hint and the stored acceptance, and keep tosPending.
+    expect(hoisted.signOutCleanupMock).toHaveBeenCalledWith({ signOut: true, removeHint: true, byChoice: false });
     expect(auth.current.user).toBeNull();
-    expect(localStorage.getItem(TOS_ACCEPTED_VERSION_KEY)).toBeNull();
+    expect(auth.current.notice?.kind).toBe('terms');
   });
 
   it('a user with no cached acceptance whose record names the October 5 editions is signed out, to accept again', async () => {
@@ -142,11 +157,14 @@ describe('Terms and Privacy Policy 1.4 (October 26, 2026): who is asked to accep
     expect(localStorage.getItem(TOS_ACCEPTED_VERSION_KEY)).toBe(OCTOBER_26);
   });
 
-  it('accepting over an October 5 record records the October 26 Terms and Privacy Policy', async () => {
-    cacheTosAcceptance(); // what the consent modal does before the sign-in
+  it('accepting over an October 5 record records the October 26 Terms and Privacy Policy (an interactive sign-in)', async () => {
+    cacheTosAcceptance(); // what the Terms dialog does before the popup
     hoisted.onRecord = OCTOBER_5;
 
-    const auth = await signIn();
+    const wrapper = ({ children }: { children: ReactNode }) => <AuthProvider>{children}</AuthProvider>;
+    const auth = renderHook(() => useAuth(), { wrapper }).result;
+    await act(async () => { await auth.current.requestSignIn('google'); });
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
 
     expect(hoisted.signOutCleanupMock).not.toHaveBeenCalled();
     expect(auth.current.user?.uid).toBe(user.uid);

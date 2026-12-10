@@ -25,7 +25,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 // effect in the frame without end.
 const storage = vi.hoisted(() => ({ driver: { loadPreferences: () => Promise.resolve({}), writePreferences: () => {}, onSaveError: () => () => {} }, mode: 'local', storageReady: true, switchMode: () => {} }));
 vi.mock('../lib/StorageProvider', () => ({ useStorage: () => storage }));
-vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, firebaseAvailable: false }) }));
+vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: false }) }));
 
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';

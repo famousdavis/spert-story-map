@@ -1,0 +1,17 @@
+{
+  "fixture": "F4",
+  "release": "v0.61.0",
+  "commit": "ed151fe528be67080f6a01ce924fb87ac6b7f942",
+  "capturedBy": "/Users/william/Developer/acct26-evidence/Pilot-ACCT-SM/capture/scripts/v0.61.0-F4.test.tsx",
+  "planted": [],
+  "localStorage": {
+    "spert-storage-mode": "cloud",
+    "spert-theme": "dark",
+    "spert_firstRun_seen": "true",
+    "spert_map_hint_dismissed": "1",
+    "spert_tos_accepted_version": "10-26-2026"
+  },
+  "sessionStorage": {},
+  "account": {},
+  "notes": "No products. cacheTosAcceptance (Terms ticked), then the release's writeTosAcceptance('uid-U') with setDoc on users/* refused permission-denied (a wrapper over the stand-in's setDoc, whose refuseWhen does not cover merge writes): it logs and swallows, so the acceptance stays cached and no users doc exists (account is empty). StorageProvider for uid-U; testCloudConnection (a settings read) then switchMode('cloud') wrote spert-storage-mode. \"First load pending\" is not a storage state: the test's fake should hold the account list unresolved. uuids prefix f4000000 (only rp_workspace_id is absent: no product was created, so getWorkspaceId never ran)."
+}

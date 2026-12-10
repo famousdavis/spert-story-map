@@ -43,6 +43,8 @@ vi.mock('firebase/firestore', () => ({
   where: (...args: unknown[]) => ({ args }),
   getDoc: async () => docSnap(),
   getDocs: async () => ({ forEach: (fn: (s: unknown) => void) => fn(docSnap()) }),
+  // v0.62.0: the list reads from the server (K7)
+  getDocsFromServer: async () => ({ forEach: (fn: (s: unknown) => void) => fn(docSnap()) }),
   setDoc: async (_ref: unknown, data: Record<string, unknown>, opts: { mergeFields: string[] }) => {
     if (failNextSave) { failNextSave = false; throw new Error('offline'); }
     setDocCalls.push({ data, mergeFields: opts.mergeFields });
@@ -61,7 +63,7 @@ vi.mock('firebase/firestore', () => ({
   },
 }));
 
-vi.mock('../lib/firebase', () => ({ db: {} }));
+vi.mock('../lib/firebase', () => ({ getDb: (() => { const d = {}; return () => d; })() }));
 
 const { createFirestoreDriver } = await import('../lib/firestoreDriver');
 const { isGuardedLoad, dismissGuardedLoad } = await import('../lib/cloudLoadNotices');

@@ -21,7 +21,7 @@ const h = vi.hoisted(() => ({
   fs: null as unknown as ReturnType<typeof import('./fixtures/mergeFieldsFirestore').createMergeFieldsFirestore>,
   ctx: null as unknown as Context<{ driver: StorageDriver } | null>,
 }));
-vi.mock('../lib/firebase', () => ({ db: {}, auth: null, functionsInstance: null, isFirebaseAvailable: true }));
+vi.mock('../lib/firebase', () => ({ getDb: (() => { const d = {}; return () => d; })(), auth: null, functionsInstance: null, isFirebaseAvailable: true }));
 vi.mock('firebase/firestore', async () => {
   const { createMergeFieldsFirestore } = await import('./fixtures/mergeFieldsFirestore');
   h.fs ??= createMergeFieldsFirestore();
@@ -37,9 +37,11 @@ vi.mock('../lib/StorageProvider', async () => {
   h.ctx ??= React.createContext<{ driver: StorageDriver } | null>(null);
   return { useStorage: () => ({ ...React.useContext(h.ctx), mode: 'local', isCloudAvailable: false, storageReady: true }) };
 });
-vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, loading: false, firebaseAvailable: false }) }));
-vi.mock('../hooks/useSignInWithTosGate', () => ({ useSignInWithTosGate: () => ({}) }));
+vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, status: 'signedOut', loading: false, firebaseAvailable: false }) }));
 
+// The stand-in is built by the firebase/firestore mock's factory: load it now (v0.62.0: the Settings dialog no longer
+// imports Firestore through its storage section).
+import 'firebase/firestore';
 import AppSettingsModal from '../components/settings/AppSettingsModal';
 import { useProjectOrder } from '../hooks/useProjectOrder';
 

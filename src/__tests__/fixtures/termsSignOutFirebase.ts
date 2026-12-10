@@ -2,7 +2,7 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
-// Firebase stand-ins for the Terms sign-out tests (v0.55.16). The state lives in the test file
+// Firebase stand-ins for the Terms sign-out and account page tests (v0.55.16; v0.62.0). The state lives in the test file
 // (`vi.hoisted`), so it survives `vi.resetModules()`; this module holds no state of its own and is
 // loaded by each file's `vi.mock` factories. Firebase calls an auth observer only when the user
 // changes, so `signOut` delivers null only when someone is signed in.
@@ -23,6 +23,8 @@ export interface FirebaseStub {
   readFails: boolean;
   /** Holds the profile writes (offline at load) until released. */
   profileGate: Promise<void> | null;
+  /** Holds the Terms read (`users/{uid}`) until released (v0.62.0: the check, not the profile writes, settles). */
+  termsGate: Promise<void> | null;
   /** How many of the next `signOut` calls reject. */
   signOutRejects: number;
   /** Firebase calls in order: `signOut`, `setDoc <path>`, `read <path>`. */
@@ -40,6 +42,7 @@ export function resetStub(s: FirebaseStub): void {
     record: null,
     readFails: false,
     profileGate: null,
+    termsGate: null,
     signOutRejects: 0,
     log: [],
     cloud: [],
@@ -85,6 +88,7 @@ export function firestoreModule(s: FirebaseStub) {
     getDoc: async (ref: { path: string }) => {
       s.log.push(`read ${ref.path}`);
       if (ref.path.startsWith('users/')) {
+        if (s.termsGate) await s.termsGate;
         if (s.readFails) throw new Error('permission-denied');
         return { exists: () => s.record !== null, data: () => ({ tosVersion: s.record }) };
       }
@@ -94,7 +98,9 @@ export function firestoreModule(s: FirebaseStub) {
       s.log.push(`setDoc ${ref.path}`);
       if (/profiles\//.test(ref.path) && s.profileGate) await s.profileGate;
     },
+    getDocFromServer: async () => ({ exists: () => false, data: () => undefined }),
     serverTimestamp: () => ({ __ts: true }),
+    onSnapshot: () => () => {},
     // The members query, enough for Cloud storage's Products page (v0.56.1): every document in `cloud`.
     collection: (_db: unknown, ...segs: string[]) => ({ path: segs.join('/') }),
     query: (ref: { path: string }) => ref,
@@ -103,14 +109,20 @@ export function firestoreModule(s: FirebaseStub) {
       const docs = s.cloud.map(({ id, ...data }) => ({ id: String(id), data: () => ({ ...data }) }));
       return { docs, empty: docs.length === 0, size: docs.length, forEach: (cb: (d: unknown) => void) => docs.forEach(cb) };
     },
+    // v0.62.0: the list reads from the server (K7); the same answer here.
+    getDocsFromServer: async () => {
+      const docs = s.cloud.map(({ id, ...data }) => ({ id: String(id), data: () => ({ ...data }) }));
+      return { docs, empty: docs.length === 0, size: docs.length, forEach: (cb: (d: unknown) => void) => docs.forEach(cb) };
+    },
   };
 }
 
 export const firebaseModule = {
   auth: { fake: 'auth' },
-  db: { fake: 'db' },
+  getDb: (() => { const d = { fake: 'db' }; return () => d; })(),
   functionsInstance: null,
   isFirebaseAvailable: true,
+  replaceFirestoreInstance: async () => {},
 };
 
 const refuse = () => Promise.reject(new Error('n/a'));

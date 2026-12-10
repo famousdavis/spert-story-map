@@ -306,8 +306,13 @@ export interface StorageDriver {
   flushPendingSaves(): void;
   cancelPendingSaves(): void;
   /**
+   * The Firestore driver only (v0.62.0, C-22): the raw rows `{ id, data }` of its last successful list read, which
+   * the per-account phase reads so one server read feeds both. Null before the first. Absent on the local driver.
+   */
+  lastListRows?(): { id: string; data: unknown }[] | null;
+  /**
    * Detach every active listener subscribed via this driver. Called by
-   * signOutCleanup before firebaseSignOut so a listener cannot fire
+   * the sign-out steps (account/session.ts) before firebaseSignOut so a listener cannot fire
    * `permission-denied` after credentials are revoked. No-op for the
    * local driver. (Audit L3.)
    */

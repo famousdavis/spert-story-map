@@ -1,0 +1,22 @@
+{
+  "fixture": "F2",
+  "release": "v0.61.0",
+  "commit": "ed151fe528be67080f6a01ce924fb87ac6b7f942",
+  "capturedBy": "/Users/william/Developer/acct26-evidence/Pilot-ACCT-SM/capture/scripts/v0.61.0-F2.test.tsx",
+  "planted": [],
+  "localStorage": {
+    "rp:local:preferences": "{\"projectOrder\":[\"f2000000-0000-4000-8000-000000000001\"],\"projectPrefs\":{\"f2000000-0000-4000-8000-000000000001\":{\"color\":\"teal\"}},\"exportName\":\"Test Student\",\"exportId\":\"T-0001\",\"suppressLocalStorageWarning\":true}",
+    "rp:local:product_f2000000-0000-4000-8000-000000000001": "{\"id\":\"f2000000-0000-4000-8000-000000000001\",\"name\":\"Browser Alpha\",\"description\":\"Made signed out (F2)\",\"createdAt\":\"2026-11-20T10:00:00.000Z\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\",\"schemaVersion\":2,\"sizeMapping\":[{\"label\":\"XS\",\"points\":5},{\"label\":\"S\",\"points\":10},{\"label\":\"M\",\"points\":20},{\"label\":\"L\",\"points\":40},{\"label\":\"XL\",\"points\":100},{\"label\":\"XXL\",\"points\":200},{\"label\":\"XXXL\",\"points\":300}],\"releases\":[],\"sprints\":[],\"sprintCadenceWeeks\":2,\"themes\":[],\"_originRef\":\"f2000000-0000-4000-8000-000000000002\",\"_changeLog\":[{\"t\":1795168800,\"op\":\"create\",\"entity\":\"product\"}]}",
+    "rp:local:product_f2000000-0000-4000-8000-000000000003": "{\"id\":\"f2000000-0000-4000-8000-000000000003\",\"name\":\"Signed-in Beta\",\"description\":\"Made signed in, Local mode (F2)\",\"createdAt\":\"2026-11-21T09:00:00.000Z\",\"updatedAt\":\"2026-11-21T09:00:00.000Z\",\"schemaVersion\":2,\"sizeMapping\":[{\"label\":\"XS\",\"points\":5},{\"label\":\"S\",\"points\":10},{\"label\":\"M\",\"points\":20},{\"label\":\"L\",\"points\":40},{\"label\":\"XL\",\"points\":100},{\"label\":\"XXL\",\"points\":200},{\"label\":\"XXXL\",\"points\":300}],\"releases\":[],\"sprints\":[],\"sprintCadenceWeeks\":2,\"themes\":[],\"_originRef\":\"f2000000-0000-4000-8000-000000000002\",\"_changeLog\":[{\"t\":1795251600,\"op\":\"create\",\"entity\":\"product\"}]}",
+    "rp:local:products_index": "[{\"id\":\"f2000000-0000-4000-8000-000000000001\",\"name\":\"Browser Alpha\",\"updatedAt\":\"2026-11-20T10:00:00.000Z\"},{\"id\":\"f2000000-0000-4000-8000-000000000003\",\"name\":\"Signed-in Beta\",\"updatedAt\":\"2026-11-21T09:00:00.000Z\"}]",
+    "rp:uid-U:preferences": "{\"projectOrder\":[\"f2000000-0000-4000-8000-000000000003\",\"f2000000-0000-4000-8000-000000000001\"],\"projectPrefs\":{\"f2000000-0000-4000-8000-000000000003\":{\"color\":\"pink\"},\"f2000000-0000-4000-8000-000000000001\":{\"archived\":true}},\"exportName\":\"Test Student U\",\"exportId\":\"T-0002\",\"suppressLocalStorageWarning\":false}",
+    "rp_workspace_id": "f2000000-0000-4000-8000-000000000002",
+    "spert-storage-mode": "local",
+    "spert-theme": "dark",
+    "spert_firstRun_seen": "true",
+    "spert_map_hint_dismissed": "1",
+    "spert_tos_accepted_version": "10-26-2026"
+  },
+  "sessionStorage": {},
+  "notes": "Phase 1 signed out (as F1: product Browser Alpha, rp:local:preferences). Phase 2: cacheTosAcceptance (the Terms gate caches before the popup), then the release's own StorageProvider mounted with useAuth mocked to uid-U: its effect bound the preferences namespace to uid-U and ran the (empty) fold; switchMode('local') wrote spert-storage-mode; product Signed-in Beta created through the provider's local driver (lands in rp:local since v0.56.1); U's settings through that driver's writePreferences -> rp:uid-U:preferences. Firebase not configured in the export, so no auth SDK keys exist (the real browser also holds Firebase Auth's own IndexedDB; not part of this fixture). Clock fixed; uuids prefix f2000000."
+}

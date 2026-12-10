@@ -60,7 +60,7 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: () => ({ _methodName: 'serverTimestamp' }),
 }));
 
-vi.mock('../lib/firebase', () => ({ db: {} }));
+vi.mock('../lib/firebase', () => ({ getDb: (() => { const d = {}; return () => d; })() }));
 
 const store: Record<string, string> = {};
 vi.stubGlobal('localStorage', {

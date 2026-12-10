@@ -12,7 +12,7 @@ import { vi, it, expect, beforeEach, afterEach } from 'vitest';
 vi.mock('firebase/firestore', async () => (await import('./fixtures/aiSessionFake')).firestoreMock);
 vi.mock('firebase/functions', async () => (await import('./fixtures/aiSessionFake')).functionsMock);
 vi.mock('../lib/firebase', () => ({
-  db: { __db: true }, auth: null, functionsInstance: { __fns: true }, isFirebaseAvailable: true,
+  getDb: (() => { const d = { __db: true }; return () => d; })(), auth: null, functionsInstance: { __fns: true }, isFirebaseAvailable: true,
 }));
 import { render, act, cleanup, screen } from '@testing-library/react';
 import { server } from './fixtures/aiSessionFake';
