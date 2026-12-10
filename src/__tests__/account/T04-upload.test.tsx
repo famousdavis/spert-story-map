@@ -260,7 +260,9 @@ describe('T4: a move in flight when its session ends never holds the account loc
   afterEach(() => { Reflect.deleteProperty(navigator, 'locks'); });
 
   /** U moves p1 and the network stalls mid-move (or the instance is ended under it, R7 M3); another tab signs out. */
-  async function moveHangsThenSignedOutElsewhere(press: 'move' | 'not-now', at: 'get' | 'create' | 'settings' = 'get'): Promise<void> {
+  async function moveHangsThenSignedOutElsewhere(
+    press: 'move' | 'not-now', at: 'get' | 'create' | 'settings-read' | 'settings' = 'get',
+  ): Promise<void> {
     const { report, sessionHeldBy } = await import('./harness');
     exclusiveWebLocks();
     seedAdopted();
@@ -271,6 +273,7 @@ describe('T4: a move in flight when its session ends never holds the account loc
     await signInInteractive(h, U);
     await pressReview();
     if (at === 'get') h.fs.hang(true);
+    else if (at === 'settings-read') h.gates.push({ match: p => p.startsWith(`${SETTINGS}/`), promise: new Promise(() => {}) });
     else h.refuseWrites = path => (path.startsWith(at === 'create' ? `${PROJECTS}/` : `${SETTINGS}/`) ? 'hang' : null);
     if (press === 'move') {
       await tickAndPressMove('Mine');
@@ -284,6 +287,7 @@ describe('T4: a move in flight when its session ends never holds the account loc
     await report(h, null); // §8.3
     h.fs.hang(false);
     h.refuseWrites = null;
+    h.gates.length = 0;
   }
 
   /** The account's list is shown, with its candidates line; the dialog opens on its choosing screen and closes. */
@@ -308,7 +312,7 @@ describe('T4: a move in flight when its session ends never holds the account loc
     await accountLoadsAndOfferWorks();
   });
 
-  it.each(['create', 'settings'] as const)('the same, with the %s write never settling', async (at) => {
+  it.each(['create', 'settings-read', 'settings'] as const)('the same, with the %s step never settling', async (at) => {
     await moveHangsThenSignedOutElsewhere('move', at);
     expect(localStorage.getItem('spert_acct:upload:uid-U:local:p1') ?? '').toContain('"pending"');
     await signInInteractive(h, U);
@@ -317,6 +321,30 @@ describe('T4: a move in flight when its session ends never holds the account loc
     expect(tileNames()).toEqual(['Mine']); // one account copy, whichever write hung
     expect(localStorage.getItem('rp:local:product_p1')).toBeNull();
     await accountLoadsAndOfferWorks();
+  });
+
+  it('a second ticked product, still waiting for the lock when the session ends, starts nothing', async () => {
+    const { report, sessionHeldBy } = await import('./harness');
+    exclusiveWebLocks();
+    seedAdopted();
+    seedBrowserProduct('p1', 'Mine');
+    seedBrowserProduct('p2', 'Untouched');
+    await seedAcceptanceRecord(h, U.uid);
+    await loadPage(h);
+    await signInInteractive(h, U);
+    await pressReview();
+    const d = uploadDialog() as HTMLElement;
+    await act(async () => { fireEvent.click(within(d).getByRole('checkbox', { name: 'Select all' })); });
+    h.fs.hang(true);
+    await act(async () => { fireEvent.click(within(d).getByRole('button', { name: /^Move 2 products/ })); });
+    await settle(h, 3);
+    sessionHeldBy(h, null);
+    await report(h, null); // §8.3
+    h.fs.hang(false);
+    await settle(h, 4);
+    expect(localStorage.getItem('spert_acct:upload:uid-U:local:p1') ?? '').toContain('"pending"'); // the one in flight
+    expect(localStorage.getItem('spert_acct:upload:uid-U:local:p2')).toBeNull(); // never started
+    expect(localStorage.getItem('rp:local:product_p2')).not.toBeNull();
   });
 
   it('control: the same flow with "Not now" instead of Move', async () => {
