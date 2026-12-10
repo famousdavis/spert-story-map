@@ -187,10 +187,12 @@ describe('T14: a sign-out from elsewhere during a sign-out by choice', () => {
     await act(async () => { fireEvent.click(within(d).getByRole('button', { name: 'Sign out' })); });
     await act(async () => { await vi.advanceTimersByTimeAsync(1000); }); // still flushing
     expect(screen.queryByRole('alertdialog')).toBeNull();
+    const signOuts = h.auth.signOuts;
     await report(h, null); // another tab signs out
     await act(async () => { await vi.advanceTimersByTimeAsync(5200); }); // past the flush's bound
     await settle(h);
     expectHeldWithNotice();
+    expect(h.auth.signOuts).toBe(signOuts); // the sign-out by choice did not go on to sign out a second time
   });
 
   it('while the question is open: the question closes; held for the person, and the notice', async () => {
