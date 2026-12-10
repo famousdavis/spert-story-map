@@ -108,3 +108,51 @@ describe('T8: without the hint', () => {
     expect(h.uses.filter(u => u.path === 'spertstorymap_projects/b1')).toEqual([]);
   });
 });
+
+/**
+ * v0.62.1 (contract §9.1 C1; AHP design review -12): "Continue without signing in" while the restore's Terms read is
+ * in flight. The shared steps end the session and `terminate()` rejects the read ('aborted', the fake as measured); the
+ * handler must stop there: no settle, no notice. (The case above, "bounded at 8 s", is red too without the fix: the
+ * late settle loses the invite token it keeps.)
+ */
+describe('T8: a restore the person ends never settles afterwards (C1)', () => {
+  it('the Terms read rejects at the end: no "You were signed out" notice, no settle', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+    await hintedRestore(); // held, never released: terminate() rejects it
+    await loadPage(h);
+    await act(async () => { await vi.advanceTimersByTimeAsync(8100); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Continue without signing in' })); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    await settle(h);
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    await settle(h);
+    expect(chipName()).toBe('Sign in');
+    expect(tileNames()).toEqual(['B1 browser']);
+    expect(screen.queryByText(/You were signed out\. Sign in again/)).toBeNull();
+    expect(h.callables).not.toContain('claimPendingInvitations'); // the settle never ran
+    expect(localStorage.getItem(HINT_KEY)).toBeNull();
+  });
+
+  it('a read that answers "outdated" as the person continues: no Terms notice, and no second sign-out', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+    seedAdopted();
+    seedBrowserProduct('b1', 'B1 browser');
+    await seedAcceptanceRecord(h, U.uid, '01-01-2020'); // outdated: the read answers not-current
+    localStorage.setItem(HINT_KEY, '1');
+    localStorage.setItem(TOS_KEY, '01-01-2020');
+    sessionHeldBy(h, U);
+    const release = holdReads(h, path => path === `users/${U.uid}`);
+    await loadPage(h);
+    await act(async () => { await vi.advanceTimersByTimeAsync(8100); });
+    const signOutsBefore = h.auth.signOuts;
+    await act(async () => {
+      release(); // answers in the same turn as the click: it resumes after the session has ended
+      fireEvent.click(screen.getByRole('button', { name: 'Continue without signing in' }));
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    await settle(h);
+    expect(chipName()).toBe('Sign in');
+    expect(screen.queryByText(/Terms of Service or Privacy Policy changed/)).toBeNull();
+    expect(h.auth.signOuts - signOutsBefore).toBe(1); // the choice's own sign-out only
+  });
+});

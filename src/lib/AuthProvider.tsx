@@ -7,11 +7,12 @@ import type { User } from 'firebase/auth';
 import { onAuthStateChanged, signInWithPopup, signOut as firebaseSignOut, GoogleAuthProvider, OAuthProvider } from 'firebase/auth';
 import { auth, isFirebaseAvailable } from './firebase';
 import { claimPendingInvitationsAndNotify } from './claimPendingInvitations';
-import { cacheTosAcceptance, isPendingCurrentFor, isTosAcceptedLocally, setTosPending } from './tosHelpers';
+import { cacheTosAcceptance, clearTosAcceptance, isPendingCurrentFor, isTosAcceptedLocally, setTosPending } from './tosHelpers';
 import { announceApp } from './appAnnouncer';
 import { hasHint } from '../account/keys';
 import { clearInviteToken, noteInviteTokenAtSettle } from '../account/inviteToken';
 import { goHome } from '../account/navigation';
+import { sessionGeneration } from '../account/sessionEnd';
 import { flush, holdable, outstanding, pendingDebounced, unholdable, type WriteEntry } from '../account/writeRegistry';
 import { cleanUpSignedOutLoad, holdForAccount, runSharedSteps, writeHint, type HoldOutcome } from '../account/session';
 import { becomeSignedInFromBrowser, termsCheck, writeAcceptanceRecord, writeProfiles, type TermsPass } from '../account/authSteps';
@@ -224,7 +225,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const prev = lastUserRef.current;
     if (prev?.uid === u.uid && statusRef.current === 'signedIn') return;
     if (prev && prev.uid !== u.uid) await changeOfPerson(prev.uid);
+    // §9.1 (C1): a restore whose session ended while the Terms were checked ("Continue without signing in") never
+    // settles. Captured AFTER the change of person, whose shared steps end the previous session (AHP review -02).
+    const gen = sessionGeneration();
     const terms = await termsCheck(u, interactive);
+    if (sessionGeneration() !== gen) return;
     if (terms === 'not-current') return termsSignOut(u);
     await settleSignedIn(u, interactive, terms);
   }, [onNullEvent, changeOfPerson, termsSignOut, settleSignedIn]);
@@ -285,7 +290,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!accepted) return { cancelled: true };
       cacheTosAcceptance();
     }
-    return popup(provider);
+    const result = await popup(provider);
+    // D22 (§6.1): a popup that closed or failed forgets the tick, so the next sign-in in this tab shows the Terms.
+    if (!('ok' in result && result.ok)) clearTosAcceptance();
+    return result;
   }, [popup]);
 
   const userRef = useLatest(user);

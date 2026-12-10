@@ -17,7 +17,7 @@
  *  - A cold load never shows a notice. A Terms read that FAILS lets the person through with no notice (O8).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import type { AccountHoisted } from '../fakes/accountFirebase';
 
 const h = vi.hoisted(() => { vi.stubEnv('VITE_FIREBASE_API_KEY', 'test-key'); return {} as AccountHoisted; });
@@ -29,8 +29,9 @@ vi.mock('firebase/firestore', async () => (await import('../fakes/accountFirebas
 import {
   HINT_KEY, INVITE_KEY, PROJECTS, TOS_KEY, TOS_PENDING_KEY, chipName, freshBrowser, loadPage, makeUser, pressSignOut,
   renameOpenProduct, report, seedAcceptanceRecord, seedAccountProduct, seedAdopted, seedBrowserProduct, seedSession,
-  sessionHeldBy, signInInteractive, tosVersion,
+  sessionHeldBy, settle, signInInteractive, tileNames, tosVersion, unreachableBody,
 } from './harness';
+import { holdReads } from '../fakes/accountFirebase';
 
 const A = makeUser('uid-A', 'Ana Ash');
 const B = makeUser('uid-B', 'Ben Birch');
@@ -208,5 +209,95 @@ describe('T6: not started by this page (§8.3)', () => {
     expect(notice(TERMS)).toBeNull();
     await report(h, null);
     expect(notice(ELSEWHERE)).toBeNull();
+  });
+});
+
+/**
+ * v0.62.1 (AHP design review -07 in Story Map): a list read in flight when a session ends rejects 'aborted' (the fake
+ * as measured, `h.abortAfterMs` after `terminate()`). The account keeps ONE load slot; the late failure of the ended
+ * session's driver must not take it from the next person's: B never sees "Couldn't reach your account" (as reported:
+ * true before too, every settle gets a new driver), and never a list stuck on "Loading products..." (what reproduced:
+ * the slot overwritten, with no retry), at the first screen or on a later return to Products.
+ */
+describe('T6: an ended session\'s list read never decides the next session\'s list (one load slot)', () => {
+  const wait = (ms: number) => act(async () => { await new Promise(r => setTimeout(r, ms)); });
+  const click = async (el: Element) => { await act(async () => { fireEvent.click(el); }); await settle(h); };
+
+  async function anaThenBen(holdFirstLoad: boolean): Promise<void> {
+    seedAdopted();
+    seedAccountProduct(h, 'acct-a', 'Ana product', A.uid);
+    seedAccountProduct(h, 'acct-b', 'Ben product', B.uid);
+    await seedAcceptanceRecord(h, A.uid);
+    await seedAcceptanceRecord(h, B.uid);
+    await seedSession();
+    sessionHeldBy(h, A);
+    let n = 0;
+    const hold = () => holdReads(h, path => path === PROJECTS && n++ === 0); // the next list read only: A's
+    if (holdFirstLoad) hold();
+    await loadPage(h);
+    if (!holdFirstLoad) {
+      expect(tileNames()).toEqual(['Ana product']);
+      hold();
+      await act(async () => { window.dispatchEvent(new Event('spert:models-changed')); }); // a Products refresh
+      await settle(h, 2);
+    }
+    expect(n).toBe(1); // A's read is in flight
+    await report(h, B);
+    await wait(60);
+    await settle(h);
+    expect(chipName()).toBe('Signed in as Ben. Open account.');
+  }
+
+  for (const ms of [0, 3, 20]) {
+    for (const first of [true, false]) {
+      it(`A's ${first ? 'first account load' : 'Products refresh'}, aborted ${ms} ms after terminate(): B's list, now and on a return`, async () => {
+        h.abortAfterMs = ms;
+        await anaThenBen(first);
+        expect(unreachableBody()).toBeNull();
+        expect(tileNames()).toEqual(['Ben product']);
+        await click(screen.getByLabelText('Open Structure for Ben product'));
+        await click(screen.getAllByRole('link', { name: 'Products' })[0] as HTMLElement);
+        await wait(300);
+        await settle(h);
+        expect(unreachableBody()).toBeNull();
+        expect(tileNames()).toEqual(['Ben product']);
+      });
+    }
+  }
+
+  it("the same person's next session, with the last session's list read in flight at its sign-out", async () => {
+    seedAdopted();
+    seedAccountProduct(h, 'acct-a', 'Ana product', A.uid);
+    await seedAcceptanceRecord(h, A.uid);
+    await seedSession();
+    sessionHeldBy(h, A);
+    await loadPage(h);
+    let n = 0;
+    holdReads(h, path => path === PROJECTS && n++ === 0);
+    await act(async () => { window.dispatchEvent(new Event('spert:models-changed')); });
+    await settle(h, 2);
+    expect(n).toBe(1);
+    await pressSignOut(h);
+    await wait(60);
+    await settle(h);
+    expect(chipName()).toBe('Sign in');
+    await signInInteractive(h, A);
+    expect(unreachableBody()).toBeNull();
+    expect(tileNames()).toEqual(['Ana product']);
+  });
+
+  it('control: nothing in flight at the change of person', async () => {
+    seedAdopted();
+    seedAccountProduct(h, 'acct-a', 'Ana product', A.uid);
+    seedAccountProduct(h, 'acct-b', 'Ben product', B.uid);
+    await seedAcceptanceRecord(h, A.uid);
+    await seedAcceptanceRecord(h, B.uid);
+    await seedSession();
+    sessionHeldBy(h, A);
+    await loadPage(h);
+    await report(h, B);
+    await wait(60);
+    await settle(h);
+    expect(tileNames()).toEqual(['Ben product']);
   });
 });

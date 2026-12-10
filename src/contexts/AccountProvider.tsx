@@ -56,8 +56,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const loggedFirstRef = useRef<StorageDriver | null>(null);
   const handledInteractiveRef = useRef(0);
   const inFlightRef = useRef<StorageDriver | null>(null);
-  const latest = useRef({ uid, settledByRestoreWithHint, interactiveSignIns });
-  useEffect(() => { latest.current = { uid, settledByRestoreWithHint, interactiveSignIns }; });
+  const latest = useRef({ uid, settledByRestoreWithHint, interactiveSignIns, accountDriver });
+  useEffect(() => { latest.current = { uid, settledByRestoreWithHint, interactiveSignIns, accountDriver }; });
 
   const accountLoad: AccountLoad = !accountDriver ? 'idle' : load?.driver === accountDriver ? load.state : 'loading';
 
@@ -109,6 +109,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       setLoad({ driver: d, state: 'ready' });
       setListVersion(n => n + 1);
     } catch (e) {
+      // A read of a driver no longer in use (its session ended: 'aborted') must not take the one load slot (v0.62.1).
+      if (latest.current.accountDriver !== d) return;
       console.warn('[spert-account] the account could not be reached:', (e as { code?: string })?.code ?? 'unknown');
       setLoad({ driver: d, state: 'unreachable' });
     } finally {
@@ -160,9 +162,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     void refreshCandidates();
   }, [refreshCandidates]);
   const retryAccountLoad = useCallback(() => { void loadAccount(); }, [loadAccount]);
-  const markUnreachable = useCallback(() => {
-    if (accountDriver) setLoad({ driver: accountDriver, state: 'unreachable' });
-  }, [accountDriver]);
+  /** The list read of `d` failed: §9.4, but only while `d` is the account's driver in use (v0.62.1). */
+  const markUnreachable = useCallback((d: StorageDriver) => {
+    if (d === latest.current.accountDriver) setLoad({ driver: d, state: 'unreachable' });
+  }, []);
   const bumpList = useCallback(() => setListVersion(n => n + 1), []);
   const shownPhase = phase && uid && phase.uid === uid ? phase.result : null;
   const shownFirst = firstList && firstList.driver === accountDriver ? firstList : null;
