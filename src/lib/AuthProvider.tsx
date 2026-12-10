@@ -7,11 +7,12 @@ import type { User } from 'firebase/auth';
 import { onAuthStateChanged, signInWithPopup, signOut as firebaseSignOut, GoogleAuthProvider, OAuthProvider } from 'firebase/auth';
 import { auth, isFirebaseAvailable } from './firebase';
 import { claimPendingInvitationsAndNotify } from './claimPendingInvitations';
-import { cacheTosAcceptance, isPendingCurrentFor, isTosAcceptedLocally, setTosPending } from './tosHelpers';
+import { cacheTosAcceptance, clearTosAcceptance, isPendingCurrentFor, isTosAcceptedLocally, setTosPending } from './tosHelpers';
 import { announceApp } from './appAnnouncer';
 import { hasHint } from '../account/keys';
 import { clearInviteToken, noteInviteTokenAtSettle } from '../account/inviteToken';
 import { goHome } from '../account/navigation';
+import { SESSION_ENDED, currentSessionEnd, sessionGeneration, untilSessionEnds } from '../account/sessionEnd';
 import { flush, holdable, outstanding, pendingDebounced, unholdable, type WriteEntry } from '../account/writeRegistry';
 import { cleanUpSignedOutLoad, holdForAccount, runSharedSteps, writeHint, type HoldOutcome } from '../account/session';
 import { becomeSignedInFromBrowser, termsCheck, writeAcceptanceRecord, writeProfiles, type TermsPass } from '../account/authSteps';
@@ -141,6 +142,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setNotice({ kind, held: h.held > 0, lost: h.lost });
   }, []);
 
+  /** The session I9's question was about has ended (§8.3, §6.2): the question closes (v0.62.1). */
+  const closeQuestion = useCallback(() => {
+    setUnsent(null);
+    unsentEntriesRef.current = [];
+    setSigningOut(false);
+  }, []);
+
   /** §8.3: a signed-in → null transition this page did not start. No flush: the session is gone. */
   const signedOutElsewhere = useCallback(async (uid: string): Promise<void> => {
     reasonRef.current = 'elsewhere';
@@ -153,12 +161,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   /** A null event: §8.3 after a settled user this page did not sign out; §9.3 on a load never signed in. */
   const onNullEvent = useCallback(async (): Promise<void> => {
+    closeQuestion();
     const prev = lastUserRef.current;
     if (prev && reasonRef.current === null) return signedOutElsewhere(prev.uid);
     if (!prev && reasonRef.current === null) cleanUpSignedOutLoad();
     continuedWithoutRef.current = false;
     settleSignedOut();
-  }, [settleSignedOut, signedOutElsewhere]);
+  }, [settleSignedOut, signedOutElsewhere, closeQuestion]);
 
   /**
    * §6.2, a change of person (A → B with no null): A's unsettled writes are held for A, then only the shared steps
@@ -167,6 +176,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    * (the hint and the acceptance are B's now) and never step 5 (the session is B's).
    */
   const changeOfPerson = useCallback(async (prevUid: string): Promise<void> => {
+    closeQuestion();
     holdForAccount(prevUid, outstanding());
     clearInviteToken();
     await runSharedSteps({ signOut: false, removeHint: false, byChoice: false });
@@ -174,7 +184,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     lastUserRef.current = null;
     setUser(null);
     setStatus('restoring');
-  }, [setStatus]);
+  }, [setStatus, closeQuestion]);
 
   /** §8.2: the Terms changed (or the record is missing, with no pending write for this uid). */
   const termsSignOut = useCallback(async (u: User): Promise<void> => {
@@ -224,7 +234,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const prev = lastUserRef.current;
     if (prev?.uid === u.uid && statusRef.current === 'signedIn') return;
     if (prev && prev.uid !== u.uid) await changeOfPerson(prev.uid);
+    // §9.1 (C1): a restore whose session ended while the Terms were checked ("Continue without signing in") never
+    // settles. Captured AFTER the change of person, whose shared steps end the previous session (AHP review -02).
+    const gen = sessionGeneration();
     const terms = await termsCheck(u, interactive);
+    if (sessionGeneration() !== gen) return;
     if (terms === 'not-current') return termsSignOut(u);
     await settleSignedIn(u, interactive, terms);
   }, [onNullEvent, changeOfPerson, termsSignOut, settleSignedIn]);
@@ -285,7 +299,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!accepted) return { cancelled: true };
       cacheTosAcceptance();
     }
-    return popup(provider);
+    const result = await popup(provider);
+    // D22 (§6.1): a popup that closed or failed forgets the tick, so the next sign-in in this tab shows the Terms.
+    if (!('ok' in result && result.ok)) clearTosAcceptance();
+    return result;
   }, [popup]);
 
   const userRef = useLatest(user);
@@ -307,19 +324,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [settleSignedOut, userRef]);
 
   const signOutByChoice = useCallback(async (): Promise<'done' | 'unsent'> => {
-    reasonRef.current = 'choice';
+    // v0.62.1: no reason is recorded during the flush or while the question is open. Until completeSignOut tells
+    // Firebase, a null event is a sign-out this page did not start (§8.3): it holds, says so, and closes the question.
+    const ended = currentSessionEnd();
     setSigningOut(true);
     // A focused field's draft commits on blur (C8): blur it, then let its update reach the driver.
     const active = document.activeElement;
     if (active instanceof HTMLElement) active.blur();
     await nextTask();
-    const r = await flush(FLUSH_TIMEOUT_MS);
+    const r = await untilSessionEnds(flush(FLUSH_TIMEOUT_MS), ended);
+    // The session ended meanwhile: §8.3 ran and said so, or a change of person (§6.2) ran, which shows no notice.
+    if (r === SESSION_ENDED) return 'done';
     const open = [...r.failed, ...r.unsettled];
     if (open.length > 0 || pendingDebounced() !== null) {
       unsentEntriesRef.current = open;
       setUnsent({ canKeep: holdable(open).length > 0 || pendingDebounced() !== null, lost: unholdable(open).length > 0 });
       setSigningOut(false);
-      reasonRef.current = null;
       return 'unsent';
     }
     await completeSignOut(null, false);

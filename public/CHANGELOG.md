@@ -1,5 +1,22 @@
 # Changelog
 
+## Version 0.62.1 (2026-12-10)
+
+Fixes to signing in and to the products list, found after version 0.62.0.
+
+### Fixed
+
+- **Products shows your current list when you come back to it.** Signed in, after you created, copied, renamed or deleted a product, going into a product and back to Products could show the list as it was when you signed in, including a product you had deleted, until you reloaded the page.
+- **"Continue without signing in" no longer says you were signed out.** If you chose it while Story Map was still checking your sign-in, you could see "You were signed out" (or a message that the Terms had changed), and an invitation link you had followed was forgotten.
+- **Closing the sign-in window now forgets the Terms tick.** If you ticked "I have read and agree…" and then closed the sign-in window, or sign-in failed, the next person to sign in in that tab wasn't shown the Terms. Now they are.
+- **A copy you keep after moving a product is offered again if it changed during the move.** An edit made to it while it was moving (in another tab, for example) was not offered for your account.
+- **Products no longer stays on "Loading products…" after a change of account in the same tab.** In rare timing, when one person's sign-in replaced another's, the list could stay loading until you reloaded the page.
+- **Changes you hadn't saved are kept if you are signed out elsewhere while signing out here.** If another tab signed you out, or your sign-in expired, while Story Map was still saving your changes before signing you out, those changes were lost without a word. Now they are kept in this browser for your account, and Story Map says you were signed out.
+
+### Notes
+
+- Internal: tests 210 files and 4,276 tests before, 211 and 4,304 after. No dependency, Firestore rule or legal-document change.
+
 ## Version 0.62.0 (2026-12-10)
 
 Signing in now means your account: signed in, SPERT® Story Map shows the products in your account; signed out, it shows the products saved in this browser.

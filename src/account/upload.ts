@@ -210,7 +210,8 @@ function closeOne(uid: string, r: Extract<MoveResult, { status: 'moved' }>, keep
   if (rec?.state !== 'moved') return null;
   const item = readItem(uid, r.src, r.id);
   if (keep && item) {
-    putRecord(uid, r.src, r.id, { ...rec, fp: item.fp, state: 'kept', at: Date.now() });
+    // §7.4: the fingerprint of what the move sent, so an edit made during the move makes the copy a candidate again.
+    putRecord(uid, r.src, r.id, { ...rec, state: 'kept', at: Date.now() });
     return 'kept';
   }
   removeRecord(uid, r.src, r.id);
@@ -223,8 +224,8 @@ function closeOne(uid: string, r: Extract<MoveResult, { status: 'moved' }>, keep
 /**
  * The result screen's Close (BUILD-SPEC §6.6, §6.7). Each `moved` item leaves this browser ONLY if it still matches
  * its record's fingerprint (R1); one edited since stays, a candidate again (its record is dropped). An item whose key
- * is in `keepKeys` ("Keep a copy") stays where it is and its record becomes `kept`, with the item's fingerprint now
- * (a held copy stays held, C8); nothing is written back. Writes the moved line when at least one product left.
+ * is in `keepKeys` ("Keep a copy") stays where it is and its record becomes `kept`, with the fingerprint of what the
+ * move sent (§7.4; a held copy stays held, C8); nothing is written back. Writes the moved line when at least one product left.
  */
 export async function closeResult(
   uid: string, results: readonly MoveResult[], keepKeys: ReadonlySet<string> = new Set(),

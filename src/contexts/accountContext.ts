@@ -34,7 +34,7 @@ export interface AccountContextValue {
   accountLoad: AccountLoad;
   retryAccountLoad: () => void;
   /** A later list load failed: show §9.4's error and retry. */
-  markUnreachable: () => void;
+  markUnreachable: (driver: StorageDriver) => void;
   /** The list the account's first server read returned (C-22), for the Products page. */
   firstList: { driver: StorageDriver; products: Product[] } | null;
   /** Rises whenever the Products page should load its list again (a move's Close, a retry). */

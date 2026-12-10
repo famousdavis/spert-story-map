@@ -31,6 +31,7 @@ import {
   PROJECTS, SETTINGS, freshBrowser, loadPage, makeUser, pressSignOut, seedAcceptanceRecord, seedAccountProduct,
   seedAdopted, seedBrowserProduct, settle, signInInteractive, tileNames, uploadDialog,
 } from './harness';
+import { holdReads } from '../fakes/accountFirebase';
 
 const U = makeUser('uid-U');
 const MOVED_LINE = 'spert_acct:movedLine';
@@ -366,5 +367,34 @@ describe('T4: a move in flight when its session ends never holds the account loc
     expect(document.querySelector('main')?.textContent).not.toContain('Loading cloud products'); // the lock is free
     expect(tileNames()).toContain('Mine');
     await accountLoadsAndOfferWorks();
+  });
+});
+
+/**
+ * v0.62.1 (contract §7.4; AHP blind PR review -07): a kept copy records the fingerprint of what the move SENT. An edit
+ * made while the move was in flight did not reach the account, so the kept copy is a candidate again.
+ */
+describe('T4: "Keep a copy" after an edit made during the move', () => {
+  it('the kept copy is offered again', async () => {
+    await signedInWithCandidate();
+    const d = await openReview();
+    await act(async () => { fireEvent.click(within(d).getByLabelText('B1 browser', { exact: false })); });
+    // The move waits at its settings read, after the create; meanwhile another tab edits the browser copy.
+    const release = holdReads(h, path => path === `${SETTINGS}/${U.uid}`);
+    await act(async () => { fireEvent.click(moveButton(d)); });
+    await settle(h, 2);
+    expect(projectCreates().map(c => c.outcome)).toEqual(['ok']);
+    const stored = JSON.parse(localStorage.getItem('rp:local:product_b1') ?? '{}');
+    localStorage.setItem('rp:local:product_b1', JSON.stringify({ ...stored, name: 'B1 edited during the move', updatedAt: '2026-12-10T10:00:00.000Z' }));
+    await act(async () => { release(); });
+    await settle(h);
+    expect(within(d).getByRole('status').textContent).toBe('Moved 1 product into uid-U@example.test.');
+    await act(async () => { fireEvent.click(within(d).getByLabelText('Keep a copy in this browser', { exact: false })); });
+    await act(async () => { fireEvent.click(lastClose(d)); });
+    await settle(h);
+    expect(JSON.parse(localStorage.getItem('rp:local:product_b1') ?? '{}').name).toBe('B1 edited during the move');
+    expect(JSON.parse(localStorage.getItem('spert_acct:upload:uid-U:local:b1') ?? '{}').state).toBe('kept');
+    const line = document.querySelector('[data-account-notice="candidates"]');
+    expect(line?.textContent).toContain("This browser has 1 product that isn't in your account.");
   });
 });

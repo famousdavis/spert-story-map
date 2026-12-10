@@ -64,6 +64,11 @@ export interface AccountHoisted {
   refuseWrites?: ((path: string) => string | null) | null;
   /** While set, every callable waits for it (an invitation claim still on its way). */
   callableGate?: Promise<void> | null;
+  /**
+   * How long after `terminate()` a read in flight on that instance rejects `aborted` (default 3 ms). The SDK does this
+   * a few ms after `terminate()` (Rev-ACCT-AHP2-C -07/-12, measured on Node's transport; contract §8 step 2, T8).
+   */
+  abortAfterMs?: number;
 }
 
 export function makeUser(uid: string, displayName = `Rem ${uid}`): FakeUser {
@@ -106,6 +111,7 @@ export function resetFirebase(h: AccountHoisted): void {
   h.gates.length = 0;
   h.callableGate = null;
   h.refuseWrites = null;
+  h.abortAfterMs = 3;
 }
 
 /** Firebase reports a user (a restore, another tab's sign-in, a change of person) or null. The rules follow it. */
@@ -173,7 +179,7 @@ export function functionsModule(h: AccountHoisted) {
 /**
  * `rulesFirestore`'s module with every instance tracked: `initializeFirestore` makes a new one, `terminate` marks it,
  * and `doc`, `collection` and `runTransaction` refuse a terminated one (`failed-precondition`). Reads matched by a
- * gate wait for it.
+ * gate wait for it; one still waiting at `terminate` rejects `aborted` `abortAfterMs` later (v0.62.1).
  */
 export function firestoreModule(h: AccountHoisted) {
   const fs = initFs(h);
@@ -191,9 +197,14 @@ export function firestoreModule(h: AccountHoisted) {
     fs.writeLog.push({ path, kind: fs.docs.has(path) ? 'update' : 'create', via: 'setDoc', uid: fs.uid, outcome: code === 'permission-denied' ? 'denied' : 'failed', code, data });
     return Promise.reject(Object.assign(new Error(`planted ${code}`), { code }));
   };
-  const gated = async (path: string) => {
-    for (const g of h.gates) if (g.match(path)) await g.promise;
-  };
+  // A read held by a gate is in flight: `terminate` rejects it with 'aborted' a few ms later, as the SDK does.
+  const inflight = new Set<(e: unknown) => void>();
+  const gated = (path: string) => new Promise<void>((resolve, reject) => {
+    const held = h.gates.filter(g => g.match(path));
+    if (held.length === 0) { resolve(); return; }
+    inflight.add(reject);
+    void Promise.all(held.map(g => g.promise)).then(() => { inflight.delete(reject); resolve(); });
+  });
   return {
     ...m,
     initializeFirestore: () => {
@@ -201,7 +212,14 @@ export function firestoreModule(h: AccountHoisted) {
       h.instances.push(i);
       return i;
     },
-    terminate: async (db: Instance) => { db.terminated = true; },
+    terminate: async (db: Instance) => {
+      db.terminated = true;
+      const held = [...inflight];
+      inflight.clear();
+      setTimeout(() => {
+        for (const reject of held) reject(Object.assign(new Error('Firestore shutting down'), { code: 'aborted' }));
+      }, h.abortAfterMs ?? 3);
+    },
     doc: (db: unknown, ...segs: string[]) => { track(db, 'doc', segs.join('/')); return m.doc(db, ...segs); },
     collection: (db: unknown, ...segs: string[]) => { track(db, 'collection', segs.join('/')); return m.collection(db, ...segs); },
     runTransaction: <T>(db: unknown, fn: (tx: unknown) => Promise<T>) => { track(db, 'transaction', ''); return m.runTransaction(db, fn); },

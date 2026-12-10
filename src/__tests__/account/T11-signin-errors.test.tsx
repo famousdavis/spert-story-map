@@ -11,7 +11,7 @@
  * Google popup the person closed shows nothing; a Microsoft one shows the organisation note.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, fireEvent, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import type { AccountHoisted } from '../fakes/accountFirebase';
 
 const h = vi.hoisted(() => { vi.stubEnv('VITE_FIREBASE_API_KEY', 'test-key'); return {} as AccountHoisted; });
@@ -20,7 +20,10 @@ vi.mock('firebase/auth', async () => (await import('../fakes/accountFirebase')).
 vi.mock('firebase/functions', async () => (await import('../fakes/accountFirebase')).functionsModule(h));
 vi.mock('firebase/firestore', async () => (await import('../fakes/accountFirebase')).firestoreModule(h));
 
-import { INVITE_KEY, acceptTermsIfAsked, freshBrowser, loadPage, openAccountDialog, seedAdopted, settle } from './harness';
+import {
+  INVITE_KEY, TOS_KEY, acceptTermsIfAsked, chipName, freshBrowser, loadPage, makeUser, openAccountDialog, seedAdopted,
+  settle, signInInteractive, tosVersion,
+} from './harness';
 import { plainText, signInErrorMessage, type Provider } from '../../lib/spert-account';
 import { SM_WORDS } from '../../account/words';
 
@@ -74,5 +77,47 @@ describe('T11: the invitation banner shows the same words, through the same hook
     const banner = document.querySelector('[data-sf="notices"]') as HTMLElement;
     expect(banner.textContent).toContain("You've been invited to a SPERT® Story Map product.");
     expect(await failIn(banner, code, provider)).toBe(expected(code, provider));
+  });
+});
+
+/**
+ * v0.62.1, D22 (contract §6.1; AHP blind PR review -05): a popup that closes or fails forgets the Terms tick, so the
+ * next sign-in in this tab shows the Terms again. A popup that signs someone in keeps it.
+ */
+describe('T11: a closed or failed popup forgets the Terms tick (D22)', () => {
+  const V = makeUser('uid-V', 'Vic Vale');
+  const termsDialog = () => screen.queryByRole('dialog', { name: 'Enable Cloud Storage' });
+
+  for (const how of ['closed', 'auth/network-request-failed'] as const) {
+    it(`popup ${how}: the acceptance is removed, and the next person's sign-in shows the Terms`, async () => {
+      seedAdopted();
+      await loadPage(h);
+      h.auth.nextPopup = how === 'closed' ? null : { code: how };
+      const d = await openAccountDialog(h);
+      await act(async () => { fireEvent.click(within(d).getByRole('button', { name: 'Sign in with Google' })); });
+      await settle(h, 2);
+      const terms = termsDialog() as HTMLElement;
+      await act(async () => { fireEvent.click(within(terms).getByRole('checkbox')); });
+      await act(async () => { fireEvent.click(within(terms).getByRole('button', { name: 'Enable Cloud Storage' })); });
+      await settle(h);
+      expect(h.auth.popups).toHaveLength(1);
+      expect(chipName()).toBe('Sign in');
+      expect(localStorage.getItem(TOS_KEY)).toBeNull();
+      h.auth.nextPopup = { user: V };
+      const again = (document.querySelector('[data-sf="account"]') as HTMLElement | null) ?? (await openAccountDialog(h));
+      await act(async () => { fireEvent.click(within(again).getByRole('button', { name: 'Sign in with Google' })); });
+      await settle(h, 2);
+      expect(termsDialog()).not.toBeNull();
+      expect(h.auth.popups).toHaveLength(1); // nothing opens before the Terms are agreed
+    });
+  }
+
+  it('control: a popup that signs in keeps the stored acceptance (with the record write held, so it cannot re-store it)', async () => {
+    seedAdopted();
+    await loadPage(h);
+    h.refuseWrites = path => (path === `users/${V.uid}` ? 'hang' : null);
+    await signInInteractive(h, V);
+    expect(chipName()).toBe('Signed in as Vic. Open account.');
+    expect(localStorage.getItem(TOS_KEY)).toBe(await tosVersion());
   });
 });

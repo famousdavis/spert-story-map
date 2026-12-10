@@ -103,6 +103,12 @@ function canLeaveOf(p: Product, isCloud: boolean, uid: string | undefined): bool
   return isCloud && !!uid && p._owner !== uid && !!p._members && Object.prototype.hasOwnProperty.call(p._members, uid);
 }
 
+/**
+ * The account's first server read is shown ONCE (C-22), however many times this page mounts: a later mount reads the
+ * list again, so a return to Products never shows the list as it was at sign-in (v0.62.1). Page memory only.
+ */
+const usedFirstLists = new WeakSet<object>();
+
 export default function ProductList() {
   const { driver, mode, storageReady } = useStorage();
   const [products, setProducts] = useState<EnrichedProduct[]>([]);
@@ -184,7 +190,7 @@ export default function ProductList() {
         setLoadedFor(driver);
         throw e;
       }
-      markUnreachable();
+      markUnreachable(driver);
       return null;
     }
     return show(allProducts, gen);
@@ -192,8 +198,10 @@ export default function ProductList() {
 
   // The first list: signed out, read now; signed in, the account's first server read once it is ready (C-22), and a
   // fresh read whenever the account asks (a move's Close, a retry that succeeded).
-  const usedFirstListRef = useRef<unknown>(null);
   const { accountLoad, firstList, listVersion } = account;
+  // A first list already there when this page mounted predates the visit (a reload inside a product, then Products):
+  // read again (Rev-ACCT-SMPR2-C -01).
+  const readyAtMountRef = useRef(account.accountLoad === 'ready' ? account.firstList : null);
   useEffect(() => {
     if (!storageReady) return;
     if (!viaAccount) {
@@ -202,8 +210,8 @@ export default function ProductList() {
       return;
     }
     if (accountLoad !== 'ready' || !firstList || firstList.driver !== driver) return;
-    if (usedFirstListRef.current !== firstList) {
-      usedFirstListRef.current = firstList;
+    if (!usedFirstLists.has(firstList) && readyAtMountRef.current !== firstList) {
+      usedFirstLists.add(firstList);
       show(firstList.products, refreshStarted());
       return;
     }
