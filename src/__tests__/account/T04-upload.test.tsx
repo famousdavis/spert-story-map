@@ -300,6 +300,7 @@ describe('T4: a move in flight when its session ends never holds the account loc
     expect(localStorage.getItem('spert_acct:upload:uid-U:local:p1') ?? '').toContain('"pending"');
     await signInInteractive(h, U);
     await settle(h, 6);
+    expect(document.querySelector('main')?.textContent).not.toContain('Loading cloud products'); // the lock is free
     expect(tileNames()).toContain('Mine'); // the account's copy, created by the retry
     expect(localStorage.getItem('rp:local:product_p1')).toBeNull();
     await accountLoadsAndOfferWorks();
@@ -321,6 +322,7 @@ describe('T4: a move in flight when its session ends never holds the account loc
     sessionHeldBy(h, U);
     await loadPage(h); // the second tab (the lock is the origin's, shared with the first)
     await settle(h, 6);
+    expect(document.querySelector('main')?.textContent).not.toContain('Loading cloud products'); // the lock is free
     expect(tileNames()).toContain('Mine');
     await accountLoadsAndOfferWorks();
   });
