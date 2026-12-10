@@ -260,7 +260,7 @@ describe('T4: a move in flight when its session ends never holds the account loc
   afterEach(() => { Reflect.deleteProperty(navigator, 'locks'); });
 
   /** U moves p1 and the network stalls mid-move (or the instance is ended under it, R7 M3); another tab signs out. */
-  async function moveHangsThenSignedOutElsewhere(press: 'move' | 'not-now'): Promise<void> {
+  async function moveHangsThenSignedOutElsewhere(press: 'move' | 'not-now', at: 'get' | 'create' | 'settings' = 'get'): Promise<void> {
     const { report, sessionHeldBy } = await import('./harness');
     exclusiveWebLocks();
     seedAdopted();
@@ -270,7 +270,8 @@ describe('T4: a move in flight when its session ends never holds the account loc
     await loadPage(h);
     await signInInteractive(h, U);
     await pressReview();
-    h.fs.hang(true);
+    if (at === 'get') h.fs.hang(true);
+    else h.refuseWrites = path => (path.startsWith(at === 'create' ? `${PROJECTS}/` : `${SETTINGS}/`) ? 'hang' : null);
     if (press === 'move') {
       await tickAndPressMove('Mine');
       await settle(h, 3);
@@ -282,6 +283,7 @@ describe('T4: a move in flight when its session ends never holds the account loc
     sessionHeldBy(h, null);
     await report(h, null); // §8.3
     h.fs.hang(false);
+    h.refuseWrites = null;
   }
 
   /** The account's list is shown, with its candidates line; the dialog opens on its choosing screen and closes. */
@@ -302,6 +304,17 @@ describe('T4: a move in flight when its session ends never holds the account loc
     await settle(h, 6);
     expect(document.querySelector('main')?.textContent).not.toContain('Loading cloud products'); // the lock is free
     expect(tileNames()).toContain('Mine'); // the account's copy, created by the retry
+    expect(localStorage.getItem('rp:local:product_p1')).toBeNull();
+    await accountLoadsAndOfferWorks();
+  });
+
+  it.each(['create', 'settings'] as const)('the same, with the %s write never settling', async (at) => {
+    await moveHangsThenSignedOutElsewhere('move', at);
+    expect(localStorage.getItem('spert_acct:upload:uid-U:local:p1') ?? '').toContain('"pending"');
+    await signInInteractive(h, U);
+    await settle(h, 6);
+    expect(document.querySelector('main')?.textContent).not.toContain('Loading cloud products');
+    expect(tileNames()).toEqual(['Mine']); // one account copy, whichever write hung
     expect(localStorage.getItem('rp:local:product_p1')).toBeNull();
     await accountLoadsAndOfferWorks();
   });
