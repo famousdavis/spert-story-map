@@ -20,7 +20,7 @@ export function setAccountNavigator(n: AccountNavigator | null): void {
   navigator = n;
 }
 
-/** Go to the Products page (every sign-out kind except a change of person). */
+/** Go to the Products page (every sign-out kind, and a change of person: §6.2, C-M2). */
 export function goHome(): void {
   navigator?.home();
 }

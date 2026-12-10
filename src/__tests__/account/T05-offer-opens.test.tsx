@@ -24,13 +24,13 @@ vi.mock('firebase/functions', async () => (await import('../fakes/accountFirebas
 vi.mock('firebase/firestore', async () => (await import('../fakes/accountFirebase')).firestoreModule(h));
 
 import {
-  INVITE_KEY, MODE_KEY, OLD_MODE_KEY, TOS_KEY, chipName, freshBrowser, loadPage, makeUser, pressSignOut, report,
+  INVITE_KEY, MODE_KEY, OLD_MODE_KEY, TOS_KEY, answerUnsent, chipName, freshBrowser, loadPage, makeUser, pressSignOut, report,
   seedAcceptanceRecord, seedAdopted, seedBrowserProduct, seedPostV033, sessionHeldBy, settle, signInInteractive,
   tosVersion, uploadDialog,
 } from './harness';
 
 const U = makeUser('uid-U');
-const V = makeUser('uid-V');
+const V = makeUser('uid-V', 'Val Vine');
 const FIRST_VISIT = "SPERT® Story Map now shows your account's products whenever you're signed in.";
 
 beforeEach(() => freshBrowser(h));
@@ -98,6 +98,47 @@ describe('T5: after an interactive sign-in', () => {
     h.callableGate = new Promise(() => {}); // the claim is still on its way when the account's list arrives
     await signInInteractive(h, U);
     expect(uploadDialog()).toBeNull();
+  });
+});
+
+describe('T5: what was touched here is forgotten at a sign-out and a settle (§7.2; review -01)', () => {
+  it("two people, one tab, no reload: B's sign-in never opens the offer for what A made here", async () => {
+    seedAdopted();
+    await seedAcceptanceRecord(h, U.uid);
+    await seedAcceptanceRecord(h, V.uid);
+    await loadPage(h);
+    await createInThisPage("A's draft");
+    await signInInteractive(h, U);
+    const d = uploadDialog();
+    expect(d?.textContent).toContain("A's draft");
+    await act(async () => { fireEvent.click(within(d as HTMLElement).getByRole('button', { name: 'Not now' })); });
+    await settle(h);
+    expect(await pressSignOut(h)).toBeNull();
+    // B sits down at the same tab.
+    await signInInteractive(h, V);
+    expect(chipName()).toBe('Signed in as Val. Open account.');
+    expect(uploadDialog()).toBeNull();
+    expect(candidatesLine()?.textContent).toContain("This browser has 1 product that isn't in your account.");
+  });
+
+  it('A signs in while the account cannot be reached, and out again: B still gets no offer for it', async () => {
+    seedAdopted();
+    await seedAcceptanceRecord(h, U.uid);
+    await seedAcceptanceRecord(h, V.uid);
+    await loadPage(h);
+    await createInThisPage("A's draft");
+    h.fs.setOffline(true);
+    await signInInteractive(h, U);
+    expect(document.querySelector('[data-account-body="unreachable"]')).not.toBeNull(); // A's settle never ran the phase
+    expect(uploadDialog()).toBeNull();
+    const q = await pressSignOut(h);
+    if (q) await answerUnsent(h, 'Sign out anyway'); // A's own acceptance and profile writes could not be sent
+    expect(chipName()).toBe('Sign in');
+    h.fs.setOffline(false);
+    await signInInteractive(h, V);
+    expect(chipName()).toBe('Signed in as Val. Open account.');
+    expect(uploadDialog()).toBeNull();
+    expect(candidatesLine()?.textContent).toContain("This browser has 1 product that isn't in your account.");
   });
 });
 

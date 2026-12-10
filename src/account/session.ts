@@ -14,6 +14,8 @@ import { readItem } from './browserItems';
 import { HINT_KEY, UNSENT_PREFIX, lsKeys, lsRemove, lsSet } from './keys';
 import { holdUnsent, listAllRecords, removeRecord, listUnsent } from './records';
 import { holdable, pendingDebounced, reset as resetWriteRegistry, unholdable, type WriteEntry } from './writeRegistry';
+import { endSession } from './sessionEnd';
+import { forgetTouched } from './touched';
 
 /**
  * The account session's browser-side steps (ACCT26, BUILD-SPEC §7, §8, §9.3), outside React so every sign-out kind
@@ -136,14 +138,21 @@ export interface SharedStepOptions {
 }
 
 /**
- * The shared steps (BUILD-SPEC §7), in order: (1) listeners and sync; (2) every Connect AI session, while Firestore
- * still works; (3) account caches; (4) hint and acceptance; (5) `signOut`; then, after any hold (the caller holds
- * first) and after (2), the write registry is forgotten and the Firestore instance replaced (R4, R7 M3), so a write
- * still queued for this person is never sent if they sign in again in this page. The caller goes to '/' (step 6).
+ * The shared steps (BUILD-SPEC §7; ACCOUNT-CONTRACT §8), in order. First the session ends (`sessionEnd.ts`): every
+ * locked step waiting on the network gives up and releases the account's lock (review -02), a late acceptance write
+ * caches nothing (-06), and the page forgets what it saw touched while signed out (§7.2, -01). Then: (1) listeners and
+ * sync; (2) every Connect AI session, while Firestore still works; then, after any hold (the caller holds first), the
+ * write registry is forgotten and the Firestore instance replaced (R4, R7 M3), so a write still queued for this
+ * person is never sent if they sign in again in this page, and BEFORE steps 3-5 (-06), none of which needs the old
+ * instance; (3) account caches; (4) hint and acceptance; (5) `signOut`. The caller goes to '/' (step 6).
  */
 export async function runSharedSteps(opts: SharedStepOptions): Promise<void> {
+  endSession();
+  forgetTouched();
   await runDriverCleanup();
   await endAiSessionForSignOut();
+  resetWriteRegistry();
+  await replaceFirestoreInstance();
   clearAccountCaches();
   if (opts.removeHint) removeHintAndAcceptance(opts.byChoice);
   if (opts.signOut && auth) {
@@ -153,6 +162,4 @@ export async function runSharedSteps(opts: SharedStepOptions): Promise<void> {
       console.error('[spert-account] sign-out failed:', e instanceof Error ? e.message : 'unknown');
     }
   }
-  resetWriteRegistry();
-  await replaceFirestoreInstance();
 }

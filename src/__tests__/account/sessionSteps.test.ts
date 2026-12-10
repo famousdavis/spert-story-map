@@ -67,16 +67,30 @@ beforeEach(() => {
 const byChoice = { signOut: true, removeHint: true, byChoice: true };
 
 describe('the shared steps, in order (BUILD-SPEC §7)', () => {
-  it('listeners and sync, then Connect AI, then signOut, then the write registry and a new Firestore instance', async () => {
+  it('listeners and sync, then Connect AI, then the write registry and a new Firestore instance, then signOut', async () => {
     localStorage.setItem(AI_SESSION_ID_KEY, SID);
     trackWrite({ kind: 'settings' }, new Promise(() => {}));
     let atReplace = -1;
     h.replace.mockImplementation(async () => { h.order.push('replaceInstance'); atReplace = outstanding().length; });
     await runSharedSteps(byChoice);
-    expect(h.order).toEqual(['driverCleanup', 'teardownAiSession', 'signOut', 'replaceInstance']);
+    expect(h.order).toEqual(['driverCleanup', 'teardownAiSession', 'replaceInstance', 'signOut']);
     expect(h.callable).toHaveBeenCalledWith({ sessionId: SID });
     // The registry is forgotten BEFORE the instance is replaced: a write of the old instance never settles (R7 M3).
     expect(atReplace).toBe(0);
+  });
+
+  it('the instance is replaced BEFORE steps 3-5: the acceptance and the hint are still stored when it is (review -06)', async () => {
+    localStorage.setItem(HINT_KEY, '1');
+    localStorage.setItem(TOS_ACCEPTED_VERSION_KEY, TOS_VERSION);
+    let atReplace: (string | null)[] = [];
+    h.replace.mockImplementation(async () => {
+      atReplace = [localStorage.getItem(TOS_ACCEPTED_VERSION_KEY), localStorage.getItem(HINT_KEY)];
+    });
+    await runSharedSteps(byChoice);
+    expect(atReplace).toEqual([TOS_VERSION, '1']);
+    // ...and steps 3-5 still ran after it.
+    expect(localStorage.getItem(TOS_ACCEPTED_VERSION_KEY)).toBeNull();
+    expect(localStorage.getItem(HINT_KEY)).toBeNull();
   });
 
   it('a failed Connect AI teardown is parked for the banner, and the sign-out still completes', async () => {

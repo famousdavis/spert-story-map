@@ -91,8 +91,18 @@ function ResultScreen({ results, email, keep, setKeep, onClose }: {
  * Each ticked row becomes a NEW product in the account (account/upload.ts); its browser copy leaves only at the result
  * screen's Close, and only if it still matches (R1), unless "Keep a copy in this browser" is ticked. The dialog cannot
  * be closed while the move runs.
+ *
+ * It starts afresh at every opening and for every person (review -03): its state is keyed by the opening and the uid,
+ * so a result screen or a "Moving…" left by a session that ended is never shown to the next one.
  */
 export default function UploadDialog() {
+  const { user } = useAuth();
+  const { upload } = useAccount();
+  if (!upload.open || !user) return null;
+  return <OpenUploadDialog key={`${upload.opening}:${user.uid}`} />;
+}
+
+function OpenUploadDialog() {
   const { user } = useAuth();
   const { upload, closeUpload, phase: perAccount, refreshCandidates, bumpList } = useAccount();
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());

@@ -18,6 +18,7 @@ import { settingsEntriesFor } from './uploadSettings';
 import { candidateKey, type UploadSource } from './keys';
 import { withAccountLock } from './lock';
 import { buildMaskedWrite } from '../lib/prefEntries';
+import { SESSION_ENDED, currentSessionEnd, sessionGeneration, untilSessionEnds } from './sessionEnd';
 
 /**
  * The move into the account (ACCT26, BUILD-SPEC §6; K1, K3, K5, P1, P4, R1, L-14, L-15, L-21). One item at a time,
@@ -35,6 +36,10 @@ import { buildMaskedWrite } from '../lib/prefEntries';
  * 4. One masked settings write (`uploadSettings.ts`), read fresh first: the item's colour, archive and order slot, and
  *    D19.3's export name and identifier. A colour or archive the 1,000 cap refuses does not block the move (W-8).
  * 5. `moved`. Nothing leaves this browser here: `closeResult` removes each moved item only if it still matches (R1).
+ *
+ * Every network wait inside the lock races the session's end (`sessionEnd.ts`, review -02): when the session ends
+ * first, the item fails `REASON_UNREACHABLE` with its record left `pending` for the retry, and the lock is released.
+ * A move whose session has already ended when its turn at the lock comes starts nothing.
  */
 
 export type MoveResult =
@@ -48,7 +53,11 @@ export interface MoveOptions {
   mintId?: () => string;
 }
 
-interface Ctx { uid: string; now: () => number; mintId: () => string }
+interface Ctx {
+  uid: string; now: () => number; mintId: () => string;
+  /** The session the move began in: its generation and its end (review -02). */
+  gen: number; end: Promise<void>;
+}
 type Base = { src: UploadSource; id: string; key: string; name: string };
 
 const failed = (b: Base, reason: string): MoveResult => ({ status: 'failed', ...b, reason });
@@ -91,7 +100,7 @@ function claimRecord(ctx: Ctx, b: Base, item: BrowserItem): { rec: UploadRecord 
 async function ensureCreated(ctx: Ctx, b: Base, item: BrowserItem, rec: UploadRecord): Promise<'ready' | MoveResult> {
   const ref = doc(requireDb(), PROJECTS_COL, rec.accountId);
   try {
-    await getDoc(ref);
+    if ((await untilSessionEnds(getDoc(ref), ctx.end)) === SESSION_ENDED) return failed(b, REASON_UNREACHABLE);
     return 'ready'; // it exists: an earlier attempt's create landed (L-15)
   } catch (e) {
     if (!isPermissionDenied(e)) return failed(b, REASON_UNREACHABLE);
@@ -107,8 +116,9 @@ async function ensureCreated(ctx: Ctx, b: Base, item: BrowserItem, rec: UploadRe
     return failed(b, REASON_FAILED);
   }
   try {
-    await setDoc(doc(requireDb(), PROJECTS_COL, rec.accountId), data);
-    return 'ready';
+    const wrote = await untilSessionEnds(setDoc(doc(requireDb(), PROJECTS_COL, rec.accountId), data), ctx.end);
+    // The session ended first: the create may still land, so the record stays `pending` and the retry's get decides.
+    return wrote === SESSION_ENDED ? failed(b, REASON_UNREACHABLE) : 'ready';
   } catch (e) {
     if (isUnavailableError(e)) return failed(b, REASON_UNREACHABLE);
     // Refused by the rules: nothing landed, so the record goes and nothing blocks the item elsewhere (L-05).
@@ -121,12 +131,14 @@ async function ensureCreated(ctx: Ctx, b: Base, item: BrowserItem, rec: UploadRe
 async function writeSettings(ctx: Ctx, item: BrowserItem, accountId: string): Promise<{ prefsRefused: boolean } | string> {
   const ref = doc(requireDb(), SETTINGS_COL, ctx.uid);
   try {
-    const snap = await getDocFromServer(ref);
+    const snap = await untilSessionEnds(getDocFromServer(ref), ctx.end);
+    if (snap === SESSION_ENDED) return REASON_UNREACHABLE;
     const fresh = snap.exists() ? (snap.data() as Record<string, unknown>) : {};
     const { entries, prefsRefused } = settingsEntriesFor(ctx.uid, item, accountId, fresh);
     if (entries.length > 0) {
       const { data, fields } = buildMaskedWrite(entries, sanitizeForFirestore, deleteField, segs => new FieldPath(...segs));
-      await setDoc(doc(requireDb(), SETTINGS_COL, ctx.uid), data, { mergeFields: fields });
+      const wrote = await untilSessionEnds(setDoc(doc(requireDb(), SETTINGS_COL, ctx.uid), data, { mergeFields: fields }), ctx.end);
+      if (wrote === SESSION_ENDED) return REASON_UNREACHABLE;
     }
     return { prefsRefused };
   } catch (e) {
@@ -138,6 +150,8 @@ async function moveOne(ctx: Ctx, src: UploadSource, id: string): Promise<MoveRes
   const item = readItem(ctx.uid, src, id);
   const b: Base = { src, id, key: candidateKey(src, id), name: item?.name ?? getRecord(ctx.uid, src, id)?.name ?? '' };
   if (!item) return failed(b, REASON_UNREADABLE);
+  // Its session ended while it waited for the lock: start nothing (no record written, nothing sent).
+  if (sessionGeneration() !== ctx.gen) return failed(b, REASON_UNREACHABLE);
   const claimed = claimRecord(ctx, b, item);
   if ('result' in claimed) return claimed.result;
   const { rec } = claimed;
@@ -150,7 +164,10 @@ async function moveOne(ctx: Ctx, src: UploadSource, id: string): Promise<MoveRes
 }
 
 function context(uid: string, opts: MoveOptions): Ctx {
-  return { uid, now: opts.now ?? Date.now, mintId: opts.mintId ?? (() => crypto.randomUUID()) };
+  return {
+    uid, now: opts.now ?? Date.now, mintId: opts.mintId ?? (() => crypto.randomUUID()),
+    gen: sessionGeneration(), end: currentSessionEnd(),
+  };
 }
 
 /** Moves the ticked items, in the order given (the page's tile order), one at a time, each under the lock. */

@@ -162,13 +162,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   /**
    * §6.2, a change of person (A → B with no null): A's unsettled writes are held for A, then only the shared steps
-   * 1-3 and the instance replacement, BEFORE B's first read; the frame's loading state; no notice; A's invite token is
-   * dropped. Never step 4 (the hint and the acceptance are B's now) and never step 5 (the session is B's).
+   * 1-3 and the instance replacement, BEFORE B's first read; the collection screen (C-M2: never A's product URL, which
+   * B would load and be refused); the frame's loading state; no notice; A's invite token is dropped. Never step 4
+   * (the hint and the acceptance are B's now) and never step 5 (the session is B's).
    */
   const changeOfPerson = useCallback(async (prevUid: string): Promise<void> => {
     holdForAccount(prevUid, outstanding());
     clearInviteToken();
     await runSharedSteps({ signOut: false, removeHint: false, byChoice: false });
+    goHome();
     lastUserRef.current = null;
     setUser(null);
     setStatus('restoring');

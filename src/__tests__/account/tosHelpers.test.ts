@@ -26,6 +26,7 @@ import {
 } from '../../lib/tosHelpers';
 import { TOS_ACCEPTED_VERSION_KEY, TOS_VERSION } from '../../lib/tosConstants';
 import { TOS_PENDING_KEY } from '../../account/keys';
+import { endSession } from '../../account/sessionEnd';
 
 const U = 'uU';
 const V = 'uV';
@@ -102,6 +103,32 @@ describe('writeTosAcceptanceOrThrow (spert/setup-failed)', () => {
   it('throws when the read before the write fails', async () => {
     h.fs.setOffline(true);
     await expect(writeTosAcceptanceOrThrow(U, 'google.com')).rejects.toMatchObject({ code: 'unavailable' });
+  });
+});
+
+describe('a write that resolves after its session ended caches nothing (review -06)', () => {
+  it('a first acceptance: the record is written, but the acceptance is not stored again after the sign-out', async () => {
+    const write = writeTosAcceptanceOrThrow(U, 'google.com');
+    endSession(); // a sign-out (or change of person) while the write is in flight
+    await write;
+    expect(h.fs.writesTo(USERS_U)).toHaveLength(1);
+    expect(localStorage.getItem(TOS_ACCEPTED_VERSION_KEY)).toBeNull();
+  });
+
+  it('an already-current record: nothing stored after the sign-out either', async () => {
+    h.fs.seed(USERS_U, { tosVersion: TOS_VERSION });
+    const write = writeTosAcceptanceOrThrow(U, 'google.com');
+    endSession();
+    await write;
+    expect(localStorage.getItem(TOS_ACCEPTED_VERSION_KEY)).toBeNull();
+  });
+
+  it('control: the same writes in a session that is still current do store it', async () => {
+    await writeTosAcceptanceOrThrow(U, 'google.com');
+    expect(localStorage.getItem(TOS_ACCEPTED_VERSION_KEY)).toBe(TOS_VERSION);
+    localStorage.clear();
+    await writeTosAcceptanceOrThrow(U, 'google.com'); // now already current
+    expect(localStorage.getItem(TOS_ACCEPTED_VERSION_KEY)).toBe(TOS_VERSION);
   });
 });
 

@@ -155,6 +155,38 @@ describe('T6: a change of person (§6.2)', () => {
   });
 });
 
+describe('T6: by choice clears the invite token (§10; review -05, mutant m20)', () => {
+  it('signed out by choice: the invitation token left in this tab is cleared', async () => {
+    await signedIn();
+    sessionStorage.setItem(INVITE_KEY, 'tok-1');
+    expect(await pressSignOut(h)).toBeNull();
+    expect(chipName()).toBe('Sign in');
+    expect(sessionStorage.getItem(INVITE_KEY)).toBeNull();
+  });
+});
+
+describe('T6: a change of person goes to the collection screen (§6.2, C-M2)', () => {
+  it("from the first person's own product: B lands on Products with B's list, and no \"no longer have access\"", async () => {
+    seedAdopted();
+    seedAccountProduct(h, 'acct-a-own', 'Ana only', A.uid); // B is not a member
+    seedAccountProduct(h, 'acct-b', 'Ben product', B.uid);
+    await seedAcceptanceRecord(h, A.uid);
+    await seedAcceptanceRecord(h, B.uid);
+    await seedSession();
+    sessionHeldBy(h, A);
+    const page = await loadPage(h, '/product/acct-a-own/structure');
+    expect(page.path()).toBe('/product/acct-a-own/structure');
+    expect(screen.queryAllByRole('heading', { level: 1 })[0]?.textContent).toBe('Ana only');
+    await report(h, B);
+    expect(chipName()).toBe('Signed in as Ben. Open account.');
+    expect(page.path()).toBe('/');
+    expect(notice('You no longer have access')).toBeNull();
+    expect(screen.queryAllByRole('heading', { level: 1 })[0]?.textContent).toBe('Products');
+    expect(document.body.textContent).toContain('Ben product');
+    expect(document.body.textContent).not.toContain('Ana only');
+  });
+});
+
 describe('T6: not started by this page (§8.3)', () => {
   it('another tab signs out, or the token cannot refresh: the notice, and the invite token is kept', async () => {
     await signedIn();

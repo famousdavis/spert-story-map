@@ -9,7 +9,7 @@ import { runPerAccountPhase, type PerAccountResult } from '../account/perAccount
 import { retryPendingMoves } from '../account/upload';
 import { addDismissed } from '../account/records';
 import { inviteTokenAtSettle } from '../account/inviteToken';
-import { touchedIds } from '../account/touched';
+import { forgetTouched, touchedIds } from '../account/touched';
 import { useAutoRetry } from '../account/retry';
 import type { CloudRow } from '../lib/uploadRecognition';
 import type { Product, StorageDriver } from '../types';
@@ -45,7 +45,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const accountDriver = uid ? driver : null;
 
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [upload, setUpload] = useState<UploadOffer>({ open: false, d10: false });
+  const [upload, setUpload] = useState<UploadOffer>({ open: false, d10: false, opening: 0 });
   const [phase, setPhase] = useState<{ uid: string; result: PerAccountResult } | null>(null);
   const [load, setLoad] = useState<{ driver: StorageDriver; state: AccountLoad } | null>(null);
   const [firstList, setFirstList] = useState<{ driver: StorageDriver; products: Product[] } | null>(null);
@@ -77,9 +77,11 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     const interactive = latest.current.interactiveSignIns > handledInteractiveRef.current;
     handledInteractiveRef.current = latest.current.interactiveSignIns;
     const auto = result.openOffer === 'd10' || (interactive && !inviteTokenAtSettle() && probablyTheirs(result));
+    // §7.2 (review -01): read once, at this settle; then forgotten, so it never opens the offer for anyone later.
+    forgetTouched();
     if (auto) {
       setDialogOpen(false);
-      setUpload({ open: true, d10: result.openOffer === 'd10' });
+      setUpload(u => ({ open: true, d10: result.openOffer === 'd10', opening: u.opening + 1 }));
     }
   }, [runPhase]);
 
@@ -120,7 +122,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const [prevUid, setPrevUid] = useState<string | null>(uid);
   if (prevUid !== uid) {
     setPrevUid(uid);
-    setUpload({ open: false, d10: false });
+    setUpload(u => ({ ...u, open: false, d10: false }));
     if (!uid) setPhase(null);
   }
 
@@ -140,10 +142,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, []);
   const openUpload = useCallback(() => {
     setDialogOpen(false);
-    setUpload({ open: true, d10: false });
+    setUpload(u => ({ open: true, d10: false, opening: u.opening + 1 }));
   }, []);
   const closeUpload = useCallback(() => {
-    setUpload({ open: false, d10: false });
+    setUpload(u => ({ ...u, open: false, d10: false }));
     chipRef.current?.focus();
   }, []);
   const dismissCandidates = useCallback((keys: readonly string[]) => {

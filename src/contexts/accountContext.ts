@@ -10,7 +10,12 @@ import type { Product, StorageDriver } from '../types';
 export type AccountLoad = 'idle' | 'loading' | 'ready' | 'unreachable';
 
 /** The upload dialog: open, and whether it opened as D10's first visit (with `firstVisitText`). */
-export interface UploadOffer { open: boolean; d10: boolean }
+export interface UploadOffer {
+  open: boolean;
+  d10: boolean;
+  /** Rises at every opening: the upload dialog starts afresh at each one (and at each change of uid), review -03. */
+  opening: number;
+}
 
 export interface AccountContextValue {
   dialogOpen: boolean;
@@ -44,7 +49,7 @@ const SIGNED_OUT: AccountContextValue = {
   openAccountDialog: () => {},
   closeAccountDialog: () => {},
   chipRef: { current: null },
-  upload: { open: false, d10: false },
+  upload: { open: false, d10: false, opening: 0 },
   openUpload: () => {},
   closeUpload: () => {},
   phase: null,

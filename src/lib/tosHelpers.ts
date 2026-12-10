@@ -10,6 +10,7 @@ import {
   TOS_APP_ID,
 } from './tosConstants';
 import { TOS_PENDING_KEY, lsRemove, lsSet, readTosPending } from '../account/keys';
+import { sessionGeneration } from '../account/sessionEnd';
 
 const USERS_COLLECTION = 'users';
 
@@ -58,8 +59,12 @@ export async function readTosAcceptance(uid: string): Promise<TosReadResult> {
  *   (preserves the first-acceptance app).
  * - If doc exists and tosVersion matches: skip write, just cache locally.
  * Idempotent. No Firestore (or no uid) writes nothing and resolves.
+ * The acceptance is cached only while the session that started the write is current (review -06): one that resolves
+ * after a sign-out removed the acceptance would otherwise store it again for the next person on this browser.
  */
 export async function writeTosAcceptanceOrThrow(uid: string, authProvider: string): Promise<void> {
+  const gen = sessionGeneration();
+  const cacheIfCurrent = () => { if (sessionGeneration() === gen) cacheTosAcceptance(); };
   const db = getDb();
   if (!db || !uid) return;
   const ref = doc(db, USERS_COLLECTION, uid);
@@ -68,7 +73,7 @@ export async function writeTosAcceptanceOrThrow(uid: string, authProvider: strin
 
   if (exists && snap.data().tosVersion === TOS_VERSION) {
     // Already current — just cache locally
-    cacheTosAcceptance();
+    cacheIfCurrent();
     return;
   }
 
@@ -87,7 +92,7 @@ export async function writeTosAcceptanceOrThrow(uid: string, authProvider: strin
   // If exists but outdated: omit appId to preserve original
 
   await setDoc(ref, data, { merge: true });
-  cacheTosAcceptance();
+  cacheIfCurrent();
 }
 
 /**
