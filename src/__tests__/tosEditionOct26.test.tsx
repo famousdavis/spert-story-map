@@ -71,7 +71,9 @@ vi.mock('../account/session', async (importOriginal) => ({
   runSharedSteps: hoisted.signOutCleanupMock,
 }));
 
-vi.mock('../lib/aiSessionTeardown', () => ({ endAiSessionForSignOut: vi.fn(() => Promise.resolve()) }));
+vi.mock('../lib/aiSessionTeardown', () => ({
+  endAiSessionForSignOut: vi.fn(() => Promise.resolve()), retryPendingSessionEnds: vi.fn(() => Promise.resolve()),
+}));
 
 import { AuthProvider, useAuth } from '../lib/AuthProvider';
 import { cacheTosAcceptance } from '../lib/tosHelpers';

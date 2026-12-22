@@ -13,23 +13,36 @@ import { APP_VERSION } from '../lib/version';
 import { AI_CONSENT_KEY, AI_CONSENT_VERSION } from '../lib/aiConstants';
 import { SESSIONS_COL } from '../lib/firestoreCollections';
 import { clearLastSeq, canResumeSession, isSessionDocLive, type SessionDocView } from './aiConnectivityUtils';
-import { removeSessionRecord, type AiSessionRecord } from '../lib/aiSessionRecords';
-import type { OtherCandidate } from './aiSessionSwitch';
+import {
+  removeSessionRecord, stampSessionRecord, isSameStamp, type AiSessionRecord, type SessionStamp,
+} from '../lib/aiSessionRecords';
+import { endRefusedSession, readSessionDoc, type OtherCandidate } from './aiSessionSwitch';
 
 /** What startSession goes on with. `prevConsentRead` non-null: resume `sessionId`. */
 export interface StartPlan {
   sessionId: string;
   prevConsentRead: boolean | null;
+  /** The session doc's recorded `createdAt`: the listener ends the session if it ever differs. Null: none recorded. */
+  createdAt: SessionStamp | null;
   /** The open product's own live session that names another product: replaced, ended once live. */
   replaced: OtherCandidate | null;
 }
 
-/** After S1: resume, replace, or forget a stale record (its cursor and entry go now). */
+/**
+ * After S1: resume, replace, or forget a stale record (its cursor and entry go now).
+ * First of all, v0.62.2: a doc is this browser's own only if its `createdAt` is the
+ * one recorded at the create. Any other is ended, never resumed, and the start goes
+ * on with a new session, as when the doc is gone.
+ */
 export function classifyOwnRecord(
   plan: StartPlan, record: AiSessionRecord, view: SessionDocView, openId: string,
 ): StartPlan {
+  if (view.exists && !isSameStamp(record.createdAt, view.createdAt)) {
+    endRefusedSession(openId, record.sessionId);
+    return plan;
+  }
   if (canResumeSession(true, view, openId, new Date())) {
-    return { ...plan, sessionId: record.sessionId, prevConsentRead: view.consentRead };
+    return { ...plan, sessionId: record.sessionId, prevConsentRead: view.consentRead, createdAt: view.createdAt };
   }
   if (isSessionDocLive(view, new Date())) {
     // Live but no longer naming this product: replace it, and end it below.
@@ -62,7 +75,7 @@ export async function resumeSessionDoc(
     if (code === 'not-found' || code === 'permission-denied') {
       clearLastSeq(sessionId);
       removeSessionRecord(openId, sessionId);
-      return { ...plan, sessionId: crypto.randomUUID(), prevConsentRead: null };
+      return { ...plan, sessionId: crypto.randomUUID(), prevConsentRead: null, createdAt: null };
     } else if (prevConsentRead && !consentRead) {
       // Privilege downgrade (Read → off) failed transiently. Revert
       // localStorage to the server's actual state (still consentRead:true).
@@ -97,4 +110,20 @@ export async function createSessionDoc(
     return false;
   }
   return true;
+}
+
+/**
+ * v0.62.2, right after S4: read the new doc back from the server and store its
+ * `createdAt` with its id. This is the only place the value is recorded. When the
+ * read fails nothing is recorded: the session works now and is not resumed later.
+ */
+export async function recordCreatedAt(database: Firestore, sessionId: string, openId: string): Promise<SessionStamp | null> {
+  try {
+    const { createdAt } = await readSessionDoc(database, sessionId);
+    if (createdAt) stampSessionRecord(openId, sessionId, createdAt);
+    return createdAt;
+  } catch (err) {
+    console.error('[AI] Could not read the new session back; it will not be resumed later:', err);
+    return null;
+  }
 }

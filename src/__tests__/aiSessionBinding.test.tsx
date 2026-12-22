@@ -410,7 +410,9 @@ describe('R-2/R-3/R-4 when Connect AI starts a session in B', () => {
   });
   it('R-2: an entry for A whose doc names another product is replaced, not resumed, and ended (PF-05)', async () => {
     server.seed('sOld', { openProductId: 'B' });     // an old-bundle tab re-pointed it
-    localStorage.setItem(REC + 'A', JSON.stringify({ sessionId: 'sOld', productName: 'Alpha', startedAt: 1 }));
+    localStorage.setItem(REC + 'A', JSON.stringify({
+      sessionId: 'sOld', productName: 'Alpha', startedAt: 1, createdAt: server.sessions.get('sOld')?.createdAt,
+    }));
     const t = openTab(store2(), 'A');
     await press(t.result);
     expect(sid(t.result)).not.toBe('sOld');

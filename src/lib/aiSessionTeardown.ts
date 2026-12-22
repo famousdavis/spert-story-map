@@ -126,19 +126,26 @@ function writePendingSessionEnds(ids: string[]): void {
 /** Sessions parked for a silent retry (no banner). */
 export function getPendingSessionEnds(): string[] { return readPendingSessionEnds(); }
 
-function parkSessionEnd(sessionId: string): void {
+export function parkSessionEnd(sessionId: string): void {
   const ids = readPendingSessionEnds();
   if (!ids.includes(sessionId)) writePendingSessionEnds([...ids, sessionId]);
+}
+
+function unparkSessionEnds(ended: string[]): void {
+  const ids = readPendingSessionEnds();
+  if (ids.some(id => ended.includes(id))) writePendingSessionEnds(ids.filter(id => !ended.includes(id)));
 }
 
 /**
  * End a session on the server only (the snapshot delete and `teardownAiSession`),
  * never touching this tab's live session. A failure is parked on
- * AI_END_PENDING_KEY and retried silently by retryPendingAiTeardown.
+ * AI_END_PENDING_KEY and retried silently by retryPendingAiTeardown; a success
+ * takes the id off that list, where endRefusedSession puts it first.
  */
 export async function endSessionInBackground(sessionId: string): Promise<boolean> {
   const ok = await runServerTeardown(sessionId);
-  if (!ok) parkSessionEnd(sessionId);
+  if (ok) unparkSessionEnds([sessionId]);
+  else parkSessionEnd(sessionId);
   return ok;
 }
 
@@ -203,11 +210,13 @@ async function runServerTeardown(sessionId: string): Promise<boolean> {
  */
 export async function endAiSessionForSignOut(): Promise<AiSignOutTeardownResult> {
   // B15: every session this browser records, one per product plus a legacy one.
-  const sessionIds = recordedSessionIds();
+  const recorded = recordedSessionIds();
+  // v0.62.2: and every one it has already let go of but not yet ended.
+  const sessionIds = [...recorded, ...readPendingSessionEnds().filter(id => !recorded.includes(id))];
 
   // Local teardown ALWAYS — the browser forgets the session whether or not the
   // server call succeeds, so no next user on this browser can resume it.
-  clearLocalAiKeys(sessionIds);
+  clearLocalAiKeys(recorded);
 
   // Nothing stored, or no Firebase (so no relay session could ever have been
   // created): nothing to revoke. MUST leave any parked marker ALONE. A failed
@@ -229,9 +238,11 @@ export async function endAiSessionForSignOut(): Promise<AiSignOutTeardownResult>
   // retry.
   const marker = getPendingAiTeardownSessionId();
   if (marker && sessionIds.includes(marker) && !failed.includes(marker)) clearPendingAiTeardown();
+  unparkSessionEnds(sessionIds.filter(id => !failed.includes(id)));
   // The marker (and its banner) holds one id; any further failure is parked on
-  // the silent list, which the same retry drains.
-  const [first, ...rest] = failed;
+  // the silent list, which the same retry drains. An id already on that list
+  // stays there: it never takes the marker, which could hold another session.
+  const [first, ...rest] = failed.filter(id => recorded.includes(id));
   if (first) setPendingAiTeardown(first);
   for (const id of rest) parkSessionEnd(id);
   return { attempted: true, serverOk: failed.length === 0 };
@@ -253,12 +264,12 @@ export async function retryPendingAiTeardown(): Promise<boolean> {
   return ok;
 }
 
-/** Retry the silent list (B15). Each id leaves the list once its end succeeds. */
-async function retryPendingSessionEnds(): Promise<void> {
+/** Retry the silent list (B15; at sign-in too since v0.62.2). Each id leaves the list once its end succeeds. */
+export async function retryPendingSessionEnds(): Promise<void> {
   const ids = readPendingSessionEnds();
   if (!ids.length || !getDb() || !functionsInstance) return;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   const results = await Promise.all(ids.map(id => runServerTeardown(id)));
   const ended = ids.filter((_, i) => results[i]);
-  writePendingSessionEnds(readPendingSessionEnds().filter(id => !ended.includes(id)));
+  unparkSessionEnds(ended);
 }

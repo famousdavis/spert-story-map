@@ -9,7 +9,7 @@ import { denormalizeLastFirst } from '../lib/auth-name';
 import { sanitizeForFirestore } from '../lib/firestoreUtils';
 import { PROFILES_COL } from '../lib/firestoreCollections';
 import { flushPendingSaves as flushLocalSaves } from '../lib/storage';
-import { endSessionInBackground } from '../lib/aiSessionTeardown';
+import { endSessionInBackground, retryPendingSessionEnds } from '../lib/aiSessionTeardown';
 import { listSessionRecords, removeSessionRecord } from '../lib/aiSessionRecords';
 import { isPermissionDenied } from '../lib/firestoreErrors';
 import {
@@ -84,8 +84,12 @@ export function writeProfiles(u: User): void {
   write().catch(e => console.error('Failed to upsert profile:', e instanceof Error ? e.message : 'Unknown error'));
 }
 
-/** §6.2 step 2: every Connect AI session bound to a product of this browser's store ends (in the background). */
+/**
+ * §6.2 step 2: every Connect AI session bound to a product of this browser's store ends (in the background), and so
+ * does every session this browser let go of but could not end yet (v0.62.2; that list names no product).
+ */
 export function endBrowserAiSessions(): void {
+  void retryPendingSessionEnds();
   const ids = browserStoreIds();
   for (const r of listSessionRecords()) {
     if (!ids.has(r.productId)) continue;

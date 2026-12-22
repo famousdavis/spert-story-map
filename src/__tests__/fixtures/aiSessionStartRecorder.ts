@@ -36,7 +36,7 @@ export const recordingFirestoreMock = {
   setDoc: async (ref: Ref, data: Record<string, unknown>) => { log('setDoc', ref, data); return m.setDoc(ref, data); },
   updateDoc: async (ref: Ref, data: Record<string, unknown>) => { log('updateDoc', ref, data); return m.updateDoc(ref, data); },
   deleteDoc: async (ref: Ref) => { log('deleteDoc', ref); return m.deleteDoc(); },
-  getDoc: async (ref: Ref) => { log('getDoc', ref); return m.getDoc(ref); },
+  getDocFromServer: async (ref: Ref) => { log('getDocFromServer', ref); return m.getDocFromServer(ref); },
   getDocs: async (q: Q) => { log('getDocs', q); return m.getDocs(q); },
   onSnapshot: (target: Target, onNext: (s: unknown) => void) => { log('onSnapshot', target); return m.onSnapshot(target, onNext); },
 };

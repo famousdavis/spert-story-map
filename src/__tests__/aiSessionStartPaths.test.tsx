@@ -74,7 +74,7 @@ describe('the failure paths', () => {
     expect(localStorage.getItem(SEQ + 'sA')).toBe('3');
     expect(server.sessions.has('sA')).toBe(true);
     expect(consent()).toBeNull();
-    expect(calls.log.map(c => c.kind)).toEqual(['getDoc']);
+    expect(calls.log.map(c => c.kind)).toEqual(['getDocFromServer']);
     expect(errorMessages()).toEqual(['[AI] Session check failed:']);
   });
 
@@ -156,7 +156,7 @@ describe('the open product changes during an await', () => {
       await act(async () => { t.result.current.open('B'); });
     });
     expect(ok).toBe(false);
-    expect(of('getDoc').map(c => c.segs[1])).toEqual(['sA']);
+    expect(of('getDocFromServer').map(c => c.segs[1])).toEqual(['sA']);
     expect(sessionCreates()).toHaveLength(0);
   });
 });
@@ -166,7 +166,8 @@ describe('go live', () => {
     const t = openTab({ A: mk('A', 'Alpha') }, 'A');
     expect(await start(t, false)).toBe(true);
     const afterCreate = calls.log.slice(calls.log.findIndex(c => c.kind === 'setDoc') + 1);
-    expect(afterCreate.slice(0, 3).map(c => `${c.kind} ${c.segs.join('/')}`)).toEqual([
+    expect(afterCreate.slice(0, 4).map(c => `${c.kind} ${c.segs.join('/')}`)).toEqual([
+      `getDocFromServer anonymous_sessions/${sid(t)}`, // v0.62.2: the new doc read back, for its createdAt
       `onSnapshot anonymous_sessions/${sid(t)}/ops/>0`,
       `onSnapshot anonymous_sessions/${sid(t)}`,
       `updateDoc anonymous_sessions/${sid(t)}`,

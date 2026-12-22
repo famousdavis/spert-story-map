@@ -14,13 +14,15 @@ export const AI_LAST_SEQ_PREFIX = 'spert_ai_last_seq:';
 // told the AI may still have access until then. Holds the session id string.
 export const AI_TEARDOWN_PENDING_KEY = 'spert_ai_teardown_pending';
 // B15: one record per product, `spert_ai_session:{productId}` →
-// `{ sessionId, productName, startedAt }`. AI_SESSION_ID_KEY above is no longer
+// `{ sessionId, productName, startedAt, createdAt? }`. AI_SESSION_ID_KEY above is no longer
 // written; it is read only to find a session from before v0.55.11 (a "legacy"
 // session), which is never resumed and is ended when another session starts,
 // unless it is in use.
 export const AI_SESSION_KEY_PREFIX = 'spert_ai_session:';
 // B15: sessions Story Map tried to end when another product's session started,
-// and could not reach the server for. A JSON list of ids, retried silently by
-// the same load / online retry as AI_TEARDOWN_PENDING_KEY. No banner: that
-// banner speaks about signing out.
+// and could not reach the server for, and (v0.62.2) sessions it will not resume,
+// listed here until their end succeeds. A JSON list of ids, retried silently by
+// the same load / online retry as AI_TEARDOWN_PENDING_KEY, and at every sign-in
+// and sign-out. No banner: that banner speaks about signing out. Nothing resumes
+// a session from this list.
 export const AI_END_PENDING_KEY = 'spert_ai_end_pending';

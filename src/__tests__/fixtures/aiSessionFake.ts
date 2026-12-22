@@ -20,7 +20,9 @@ type Listener = {
 };
 type Session = Record<string, unknown>;
 
-export const ts = (d: Date) => ({ toDate: () => d });
+export const ts = (d: Date) => ({
+  toDate: () => d, seconds: Math.floor(d.getTime() / 1000), nanoseconds: (d.getTime() % 1000) * 1_000_000,
+});
 const ST = { __serverTimestamp: true };
 const stamp = (v: unknown): unknown =>
   v === ST ? ts(new Date()) : v instanceof Date ? ts(v) : v;
@@ -35,9 +37,11 @@ export const server = {
   teardownCalls: [] as string[],
   failTeardown: false,
   failCreate: false,
+  /** When set, the `createdAt` the server gives a new session (else this machine's clock). */
+  createdAt: null as { seconds: number; nanoseconds: number } | null,
   /** When set, a session create waits for it (a slow network). */
   createGate: null as Promise<void> | null,
-  /** When set, every session doc read (getDoc) waits for it. */
+  /** When set, every session doc read (getDocFromServer) waits for it. */
   readGate: null as Promise<void> | null,
   /** When set, every session doc update (updateDoc) waits for it. */
   updateGate: null as Promise<void> | null,
@@ -49,7 +53,7 @@ export const server = {
   reset() {
     this.sessions.clear(); this.ops.clear(); this.snapshotWrites = []; this.openProductIdWrites = [];
     this.teardownCalls = []; this.failTeardown = false; this.failCreate = false; this.createGate = null; this.failRead.clear();
-    this.readGate = null; this.updateGate = null; this.failUpdate = null;
+    this.createdAt = null; this.readGate = null; this.updateGate = null; this.failUpdate = null;
     this.listeners = []; this.currentTab = 'tab1';
   },
   activeOpsListeners(sessionId: string) {
@@ -75,6 +79,13 @@ export const server = {
     for (const l of targets) l.onNext(opsSnapshot([d]));
     return seq;
   },
+  /** The session doc as it is now, delivered to its listeners. */
+  emit(sessionId: string) {
+    const s = this.sessions.get(sessionId);
+    for (const l of this.listeners) {
+      if (l.active && l.kind === 'session' && l.sessionId === sessionId) l.onNext({ exists: () => !!s, data: () => s });
+    }
+  },
   /** landing's teardownAiSession: deletes ops, snapshot and the session doc. */
   teardown(sessionId: string) {
     this.sessions.delete(sessionId); this.ops.delete(sessionId);
@@ -98,7 +109,7 @@ export const firestoreMock = {
   orderBy: () => ({ kind: 'orderBy' as const }),
   query: (col: Ref, ...constraints: Query['constraints']): Query => ({ kind: 'query', col, constraints }),
   serverTimestamp: () => ST,
-  getDoc: async (ref: Ref) => {
+  getDocFromServer: async (ref: Ref) => {
     if (server.readGate) await server.readGate;
     if (server.failRead.has(sessionIdOf(ref))) throw Object.assign(new Error('unavailable'), { code: 'unavailable' });
     const s = server.sessions.get(sessionIdOf(ref));
@@ -111,7 +122,7 @@ export const firestoreMock = {
     }
     if (server.createGate) await server.createGate;
     if (server.failCreate) throw Object.assign(new Error('denied'), { code: 'permission-denied' });
-    server.sessions.set(sessionIdOf(ref), stampAll(data));
+    server.sessions.set(sessionIdOf(ref), { ...stampAll(data), ...(server.createdAt ? { createdAt: server.createdAt } : {}) });
     server.openProductIdWrites.push({ sessionId: sessionIdOf(ref), value: data.openProductId });
   },
   updateDoc: async (ref: Ref, patch: Record<string, unknown>) => {

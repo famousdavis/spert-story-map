@@ -17,7 +17,7 @@ import {
 
 const NOW = new Date('2026-11-14T12:00:00Z');
 const view = (o: Partial<SessionDocView> = {}): SessionDocView => ({
-  exists: true, expiresAt: new Date(NOW.getTime() + 1000), openProductId: 'A', lastSeq: 0,
+  exists: true, createdAt: null, expiresAt: new Date(NOW.getTime() + 1000), openProductId: 'A', lastSeq: 0,
   browserConnectedAt: null, consentRead: false, ...o,
 });
 
