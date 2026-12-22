@@ -21,13 +21,14 @@ import {
   isBoundProduct, buildSwitchNotice, type SessionDocView,
 } from './aiConnectivityUtils';
 import {
-  readSessionRecord, writeSessionRecord, removeSessionRecord, anySessionRecorded, listRecordedSessions,
+  readSessionRecord, writeSessionRecord, removeSessionRecord, anySessionRecorded,
+  toSessionStamp, isSameStamp, type SessionStamp,
 } from '../lib/aiSessionRecords';
 import { holdSessionLock, queryLockedNames } from './aiSessionLock';
 import {
-  readSessionDoc, readOtherSessions, judgeOtherSessions, endOtherSessions,
+  readSessionDoc, readOtherSessions, judgeOtherSessions, endOtherSessions, endRefusedSession, sessionsToJudge,
 } from './aiSessionSwitch';
-import { classifyOwnRecord, resumeSessionDoc, createSessionDoc, type StartPlan } from './aiSessionStart';
+import { classifyOwnRecord, resumeSessionDoc, createSessionDoc, recordCreatedAt, type StartPlan } from './aiSessionStart';
 
 /**
  * The CURRENT Firestore instance, read at each use and never held across an await (v0.62.0: a sign-out replaces it,
@@ -104,6 +105,8 @@ export function useAiConnectivity(
   // localTeardown), and the release for this tab's Web Lock on the session.
   const boundIdRef = useRef<string | null>(null);
   const releaseLockRef = useRef<(() => void) | null>(null);
+  // v0.62.2: the live session's recorded `createdAt` (null when none was recorded).
+  const createdAtRef = useRef<SessionStamp | null>(null);
 
   useEffect(() => { productRef.current = product; }, [product]);
   useEffect(() => { consentReadRef.current = sessionState.consentRead; }, [sessionState.consentRead]);
@@ -118,6 +121,7 @@ export function useAiConnectivity(
     if (retryTimerSessionRef.current) { clearTimeout(retryTimerSessionRef.current); retryTimerSessionRef.current = null; }
     activeSessionIdRef.current = null;
     boundIdRef.current = null;
+    createdAtRef.current = null;
     releaseLockRef.current?.(); releaseLockRef.current = null;
     opRetryCountRef.current = 0;
     sessionRetryCountRef.current = 0;
@@ -235,10 +239,15 @@ export function useAiConnectivity(
   // ── Session doc listener handlers ───────────────────────────────────────────
   const makeSessionHandlers = useCallback((sessionId: string) => {
     const onNext = (snap: DocumentSnapshot) => {
-      if (!snap.exists()) {
+      // v0.62.2: a doc with another `createdAt` than the recorded one is not the
+      // session this browser started. It ends here as a missing doc does.
+      const recorded = createdAtRef.current;
+      const other = snap.exists() && !!recorded && !isSameStamp(recorded, toSessionStamp(snap.data()?.createdAt));
+      if (!snap.exists() || other) {
         const bound = boundIdRef.current;
         localTeardown();
-        if (bound) removeSessionRecord(bound, sessionId);
+        if (bound && other) endRefusedSession(bound, sessionId);
+        else if (bound) removeSessionRecord(bound, sessionId);
         setSessionState({
           sessionActive: false, aiConnected: false, consentRead: false, sessionId: null, boundProductId: null, notice: null,
         });
@@ -467,11 +476,12 @@ export function useAiConnectivity(
   // a resume); `othersReadAndLocked` is what S3 read of the other recorded sessions
   // and the lock names S5's query found (null on a resume, which does neither).
   const goLive = useCallback((
-    sessionId: string, openId: string, openName: string, consentRead: boolean, lock: (() => void) | null,
+    { sessionId, createdAt }: StartPlan, openId: string, openName: string, consentRead: boolean, lock: (() => void) | null,
     othersReadAndLocked: { read: Awaited<ReturnType<typeof readOtherSessions>>; lockedNames: Set<string> | null } | null,
   ) => {
     activeSessionIdRef.current = sessionId;
     boundIdRef.current = openId;
+    createdAtRef.current = createdAt;
     releaseLockRef.current?.();
     releaseLockRef.current = lock ?? holdSessionLock(sessionId);
     const rec = readSessionRecord(openId);
@@ -494,6 +504,7 @@ export function useAiConnectivity(
     consentRead: boolean, exp: Date, stillOpen: () => boolean,
   ): Promise<boolean> => {
     const { sessionId } = plan;
+    let { createdAt } = plan;
     // This tab's Web Lock on a new session, taken when its record is written and
     // released in `finally` unless the session goes live.
     let lockBeforeLive: (() => void) | null = null;
@@ -504,8 +515,7 @@ export function useAiConnectivity(
         // R-3: read every other recorded session BEFORE the create: all of them
         // (sign-out uses the same list) except this product's own entry, which
         // is in `replaced` when it is to be ended.
-        const others = listRecordedSessions().filter(o => o.productId !== openId);
-        if (plan.replaced) others.push(plan.replaced);
+        const others = sessionsToJudge(openId, plan.replaced);
         // Every Firestore call reads the CURRENT instance (v0.62.0): one held across an await
         // could be a terminated one after a sign-out.
         const forRead = getDb();
@@ -520,17 +530,19 @@ export function useAiConnectivity(
         const forCreate = getDb();
         if (!forCreate || !(await createSessionDoc(forCreate, sessionId, openId, consentRead, exp))) return false;
         writeSessionRecord(openId, { sessionId, productName: openName, startedAt: Date.now() });
-        if (!stillOpen()) return false;
         // Review -07: hold the lock from the moment the record names this session,
         // so another tab's R-3 that reads the record while this tab is still
         // querying the locks finds the session in use and does not end it.
-        lockBeforeLive = holdSessionLock(sessionId);
+        if (stillOpen()) lockBeforeLive = holdSessionLock(sessionId);
+        // Also after a change of product: the session stays recorded for this one.
+        createdAt = await recordCreatedAt(dbNow(), sessionId, openId);
+        if (!stillOpen()) return false;
       }
       const lockedNames = created && read.length ? await queryLockedNames() : null;
       if (!stillOpen()) return false;
       const lock = lockBeforeLive;
       lockBeforeLive = null;
-      goLive(sessionId, openId, openName, consentRead, lock, created ? { read, lockedNames } : null);
+      goLive({ ...plan, createdAt }, openId, openName, consentRead, lock, created ? { read, lockedNames } : null);
       return true;
     } finally {
       lockBeforeLive?.(); // the session did not go live
@@ -553,7 +565,7 @@ export function useAiConnectivity(
     try {
       const exp = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
       const record = readSessionRecord(openId);
-      let plan: StartPlan = { sessionId: crypto.randomUUID(), prevConsentRead: null, replaced: null };
+      let plan: StartPlan = { sessionId: crypto.randomUUID(), prevConsentRead: null, createdAt: null, replaced: null };
       if (record) {
         let view: SessionDocView;
         try { view = await readSessionDoc(dbNow(), record.sessionId); }

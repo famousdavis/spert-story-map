@@ -6,6 +6,7 @@ import { collection, query, where, orderBy } from 'firebase/firestore';
 import { getDb } from '../lib/firebase';
 import { AI_LAST_SEQ_PREFIX } from '../lib/aiConstants';
 import { SESSIONS_COL } from '../lib/firestoreCollections';
+import type { SessionStamp } from '../lib/aiSessionRecords';
 
 /**
  * Pure module-level helpers for the AI connectivity hook (useAiConnectivity).
@@ -50,6 +51,8 @@ export function buildOpsQuery(sessionId: string, afterSeq: number) {
 /** What startSession needs from a session doc. `exists: false` = no such doc. */
 export interface SessionDocView {
   exists: boolean;
+  /** The server's clock at the create; no later write changes it. */
+  createdAt: SessionStamp | null;
   expiresAt: Date | null;
   openProductId: unknown;
   lastSeq: number;

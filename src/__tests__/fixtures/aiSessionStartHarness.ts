@@ -64,9 +64,10 @@ export async function startBehind(
 }
 export const sid = (t: Tab) => t.result.current.ai.sessionState.sessionId;
 export const consent = () => JSON.parse(localStorage.getItem(AI_CONSENT_KEY) ?? 'null') as { version: number; write: boolean; read: boolean } | null;
-export const record = (p: string) => JSON.parse(localStorage.getItem(REC + p) ?? 'null') as { sessionId: string; productName: string } | null;
-export const setRecord = (p: string, sessionId: string, productName: string) =>
-  localStorage.setItem(REC + p, JSON.stringify({ sessionId, productName, startedAt: 1 }));
+export const record = (p: string) => JSON.parse(localStorage.getItem(REC + p) ?? 'null') as { sessionId: string; productName: string; createdAt?: unknown } | null;
+/** The record this browser would hold: with the seeded doc's own `createdAt`, unless another (or null: none) is given. */
+export const setRecord = (p: string, sessionId: string, productName: string, createdAt: unknown = server.sessions.get(sessionId)?.createdAt) =>
+  localStorage.setItem(REC + p, JSON.stringify({ sessionId, productName, startedAt: 1, ...(createdAt ? { createdAt } : {}) }));
 export const of = (kind: string) => calls.log.filter(c => c.kind === kind);
 export const sessionCreates = () => of('setDoc').filter(c => c.segs.length === 2);
 export const resumeWrites = () => of('updateDoc').filter(c => c.segs.length === 2 && 'consentRead' in (c.data ?? {}));

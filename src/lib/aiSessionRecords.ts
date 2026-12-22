@@ -15,6 +15,31 @@ export interface AiSessionRecord {
   sessionId: string;
   productName: string;
   startedAt: number;
+  /**
+   * v0.62.2: the session doc's `createdAt`, as the server returned it right after
+   * this browser's own create (`stampSessionRecord`, the only writer). A session is
+   * resumed only while its doc still has exactly this value; a record without one
+   * is never resumed, and never given one by a later read.
+   */
+  createdAt?: SessionStamp;
+}
+
+/** A Firestore timestamp's two parts, compared exactly. */
+export interface SessionStamp {
+  seconds: number;
+  nanoseconds: number;
+}
+
+/** The value as a stamp, or null (a missing field, a write still pending, junk in storage). */
+export function toSessionStamp(v: unknown): SessionStamp | null {
+  const t = v as Partial<SessionStamp> | null | undefined;
+  return Number.isInteger(t?.seconds) && Number.isInteger(t?.nanoseconds)
+    ? { seconds: t?.seconds as number, nanoseconds: t?.nanoseconds as number } : null;
+}
+
+/** True only when both are present and equal in both parts. */
+export function isSameStamp(a: SessionStamp | null | undefined, b: SessionStamp | null | undefined): boolean {
+  return !!a && !!b && a.seconds === b.seconds && a.nanoseconds === b.nanoseconds;
 }
 
 export interface RecordedSession extends AiSessionRecord {
@@ -26,10 +51,12 @@ function parseRecord(raw: string | null): AiSessionRecord | null {
   try {
     const v = JSON.parse(raw) as Partial<AiSessionRecord> | null;
     if (!v || typeof v.sessionId !== 'string' || !v.sessionId) return null;
+    const createdAt = toSessionStamp(v.createdAt);
     return {
       sessionId: v.sessionId,
       productName: typeof v.productName === 'string' ? v.productName : '',
       startedAt: typeof v.startedAt === 'number' && Number.isFinite(v.startedAt) ? v.startedAt : 0,
+      ...(createdAt ? { createdAt } : {}),
     };
   } catch { return null; }
 }
@@ -42,6 +69,12 @@ export function readSessionRecord(productId: string): AiSessionRecord | null {
 export function writeSessionRecord(productId: string, record: AiSessionRecord): void {
   try { localStorage.setItem(AI_SESSION_KEY_PREFIX + productId, JSON.stringify(record)); }
   catch { /* localStorage unavailable */ }
+}
+
+/** Store the created doc's `createdAt` in the product's entry, only if it still names `sessionId`. */
+export function stampSessionRecord(productId: string, sessionId: string, createdAt: SessionStamp): void {
+  const rec = readSessionRecord(productId);
+  if (rec?.sessionId === sessionId) writeSessionRecord(productId, { ...rec, createdAt });
 }
 
 /** Remove the product's entry only if it still names `sessionId`. */
