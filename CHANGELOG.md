@@ -1,5 +1,15 @@
 # Changelog
 
+## Version 0.62.2 (2026-12-22)
+
+### Changed
+
+- **The first time you use Connect AI after this update, you'll need to give your AI assistant a new code.** Story Map starts a new Connect AI session once. After that, it picks up your session as before.
+
+### Notes
+
+- Internal: tests 211 files and 4,304 tests before, 212 and 4,320 after. No dependency, Firestore rule or legal-document change.
+
 ## Version 0.62.1 (2026-12-10)
 
 Fixes to signing in and to the products list, found after version 0.62.0.
