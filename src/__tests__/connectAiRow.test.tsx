@@ -136,6 +136,18 @@ describe('with no product open it is unavailable', () => {
   });
 });
 
+describe('a press while it is unavailable', () => {
+  it.each([['no session', NONE], ['a live session', LIVE]])('is not kept for later: %s, and nothing opens when the product arrives', async (_, session) => {
+    Object.assign(S, { loading: true, session });
+    const { redraw } = await open('/product/p1/structure');
+    expectUnavailable();
+    S.loading = false;
+    await redraw();
+    expect(item().hasAttribute('aria-disabled')).toBe(false);   // must find: the product did arrive
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
 describe('from one state to another', () => {
   it('is the same element, and keeps keyboard focus, as a product opens and a session starts and ends', async () => {
     const { redraw } = await open('/');
