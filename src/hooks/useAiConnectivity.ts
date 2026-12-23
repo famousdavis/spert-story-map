@@ -610,9 +610,12 @@ export function useAiConnectivity(
   // ── Stop session (Disconnect) ─────────────────────────────────────────────────
   // B15 R-11: ends this tab's live session only, never a stored one; consent is
   // per browser and is removed only when no session is recorded any more.
+  // It ends the session the panel shows, which the state names also after the
+  // listeners have stopped and the refs are empty.
+  const { sessionId: shownSessionId, boundProductId: shownBoundId } = sessionState;
   const stopSession = useCallback(async () => {
-    const sessionId = activeSessionIdRef.current;
-    const bound = boundIdRef.current;
+    const sessionId = activeSessionIdRef.current ?? shownSessionId;
+    const bound = boundIdRef.current ?? shownBoundId;
     if (sessionId) {
       clearLastSeq(sessionId);
       if (bound) removeSessionRecord(bound, sessionId);
@@ -622,7 +625,7 @@ export function useAiConnectivity(
     setSessionState({
       sessionActive: false, aiConnected: false, consentRead: false, sessionId: null, boundProductId: null, notice: null, codeUse: null,
     });
-  }, [teardown]);
+  }, [teardown, shownSessionId, shownBoundId]);
 
   const dismissNotice = useCallback(() => {
     setSessionState(prev => (prev.notice ? { ...prev, notice: null } : prev));

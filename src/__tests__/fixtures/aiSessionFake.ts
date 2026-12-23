@@ -48,12 +48,15 @@ export const server = {
   /** When set, updateDoc throws with this code (e.g. the doc went between a read and the write). */
   failUpdate: null as string | null,
   failRead: new Set<string>(),
+  /** While set, a session doc listener gets an error in place of its first delivery. */
+  sessionListenersFail: false,
   listeners: [] as Listener[],
   currentTab: 'tab1',
   reset() {
     this.sessions.clear(); this.ops.clear(); this.snapshotWrites = []; this.openProductIdWrites = [];
     this.teardownCalls = []; this.failTeardown = false; this.failCreate = false; this.createGate = null; this.failRead.clear();
     this.createdAt = null; this.readGate = null; this.updateGate = null; this.failUpdate = null;
+    this.sessionListenersFail = false;
     this.listeners = []; this.currentTab = 'tab1';
   },
   activeOpsListeners(sessionId: string) {
@@ -169,6 +172,7 @@ export const firestoreMock = {
     const l: Listener = { tab: server.currentTab, kind: 'session', sessionId, afterSeq: 0, onNext, onError, active: true };
     server.listeners.push(l);
     queueMicrotask(() => {
+      if (server.sessionListenersFail) { server.failSessionListeners(sessionId); return; }
       const s = server.sessions.get(sessionId);
       if (l.active) l.onNext({ exists: () => !!s, data: () => s });
     });

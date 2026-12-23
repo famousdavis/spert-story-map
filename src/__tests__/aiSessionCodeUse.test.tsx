@@ -187,6 +187,27 @@ describe('it goes with its session', () => {
   });
 });
 
+it('Disconnect ends the session the panel shows, also when the page no longer follows it', async () => {
+  const t = openTab();
+  await press(t);
+  const id = sid(t);
+  server.sessionListenersFail = true;
+  act(() => server.failSessionListeners(id));
+  for (let i = 0; i < 2; i++) {
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    await flush();
+  }
+  expect(state(t)).toMatchObject({ sessionActive: false, sessionId: id, boundProductId: 'A' });
+  expect(locks.names()).toEqual([]);                            // must find: the page has let the session go
+  expect(localStorage.getItem('spert_ai_session:A')).toContain(id);
+  await act(async () => { await t.result.current.ai.stopSession(); });
+  await flush();
+  expect(server.teardownCalls).toEqual([id]);
+  expect(server.sessions.has(id)).toBe(false);
+  expect(localStorage.getItem('spert_ai_session:A')).toBeNull();
+  expect(state(t)).toMatchObject({ sessionId: null, boundProductId: null });
+});
+
 it('the hash is never in the state, in storage or in the console', async () => {
   const spies = (['log', 'info', 'warn', 'debug'] as const).map(m => vi.spyOn(console, m).mockImplementation(() => {}));
   const t = openTab();
