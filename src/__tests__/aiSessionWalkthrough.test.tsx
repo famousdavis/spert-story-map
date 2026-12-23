@@ -48,6 +48,8 @@ import { flushPendingSaves } from '../lib/storage';
 import { endAiSessionForSignOut } from '../lib/aiSessionTeardown';
 import { AI_CONSENT_KEY } from '../lib/aiConstants';
 import ProductLayout from '../components/layout/ProductLayout';
+import ConnectAiNavProvider from '../components/ConnectAI/ConnectAiNavProvider';
+import ConnectAiButton from '../components/ConnectAI/ConnectAiButton';
 import ConnectPanel from '../components/ConnectAI/ConnectPanel';
 import type { OutletContextValue, Product } from '../types';
 
@@ -79,15 +81,27 @@ function Page({ tab }: { tab: string }) {
   }, [tab, navigate, updateProduct]);
   return <p data-testid={`page-${tab}`}>{product.name}: {product.themes.map(t => t.name).join(',') || 'no themes'}</p>;
 }
+let goHome: ((to: string) => void) | null = null;
+/** Navigation from outside a product, where `Page` is not mounted. */
+function Home() {
+  const navigate = useNavigate();
+  useEffect(() => { goHome = navigate; }, [navigate]);
+  return null;
+}
+/** One tab: the frame's Connect AI button beside the product's page, joined by the provider, as `AppShell` does. */
 function layoutAt(path: string, tab: string) {
   return (
     <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="/" element={<p>list</p>} />
-        <Route path="/product/:productId" element={<ProductLayout />}>
-          <Route path="structure" element={<Page tab={tab} />} />
-        </Route>
-      </Routes>
+      <ConnectAiNavProvider>
+        <ConnectAiButton />
+        <Home />
+        <Routes>
+          <Route path="/" element={<p>list</p>} />
+          <Route path="/product/:productId" element={<ProductLayout />}>
+            <Route path="structure" element={<Page tab={tab} />} />
+          </Route>
+        </Routes>
+      </ConnectAiNavProvider>
     </MemoryRouter>
   );
 }
@@ -143,6 +157,13 @@ async function pressConnect(container: HTMLElement) {
 async function reopenPanel(container: HTMLElement) {
   fireEvent.click(withinButton(container, 'AI'));
   await panelOpens();
+}
+const questionEl = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].find(d => d.querySelector('h2')?.textContent === 'End this AI session?') ?? null;
+/** Disconnect asks first (v0.63.0): press it in the panel, then the question's red Disconnect. */
+async function disconnectAndConfirm() {
+  fireEvent.click(withinButton(panelEl() as HTMLElement, 'Disconnect'));
+  const question = await waitFor(() => { const q = questionEl(); if (!q) throw new Error('no question'); return q; }, WAIT);
+  fireEvent.click(withinButton(question, 'Disconnect'));
 }
 const panelEl = () => [...document.querySelectorAll('div.fixed.inset-0')].find(d => d.querySelector('h2')?.textContent === 'AI session active') ?? null;
 const panelText = () => panelEl()?.textContent ?? null;
@@ -254,7 +275,7 @@ describe('W4c a jump while A is still in use by another tab', () => {
 
 describe('ConnectPanel: a code that returns after the session changed', () => {
   it('is dropped; the panel waits for the current session\'s code', async () => {
-    const base = { sessionActive: true, aiConnected: false, consentRead: false, boundProductId: 'A', notice: null };
+    const base = { sessionActive: true, aiConnected: false, consentRead: false, boundProductId: 'A', notice: null, codeUse: null };
     const props = { open: true, onClose: () => {}, onChangePermissions: async () => true, onDisconnect: async () => {} };
     const releaseOld = holdCodes();
     const r = render(<ConnectPanel {...props} sessionState={{ ...base, sessionId: 'old1-session' }} />);
@@ -378,7 +399,7 @@ describe('W5 Disconnect in one tab with another live', () => {
     await closePanel();
     const sB = record('B')!.sessionId;
     await reopenPanel(t1.container);
-    fireEvent.click([...document.querySelectorAll('button')].find(b => b.textContent === 'Disconnect')!);
+    await disconnectAndConfirm();
     await waitFor(() => expect(record('A')).toBeNull(), WAIT);
     expect(record('B')!.sessionId).toBe(sB);
     expect(localStorage.getItem(AI_CONSENT_KEY)).not.toBeNull();
@@ -477,5 +498,68 @@ describe('W10 rename under a live session, then Connect AI elsewhere', () => {
     await shows('tab1', 'Bravo: no themes');
     await pressConnect(t1.container);
     expect(panelText()).toContain('was for “Alpha Renamed”');
+  });
+});
+
+// ─── v0.63.0: the code-was-used line, Disconnect's question and focus, through the real layout and hook ──
+describe('W11 an AI assistant uses the code', () => {
+  const line = () => panelEl()?.querySelector('[role="status"]')?.textContent ?? '';
+  it('the line shows in the panel, stays after Done and a reopen, loses its time on a return, and goes at Disconnect', async () => {
+    seedProducts(['A', 'Alpha']);
+    const t = renderTab('/product/A/structure');
+    await screen.findByTestId('page-tab1');
+    await connectFirstTime(t.container);
+    expect(line()).toBe('');
+    act(() => server.pair(record('A')!.sessionId, 'h1'));
+    expect(line()).toMatch(/^An AI assistant used your code at /);
+    fireEvent.click(withinButton(panelEl() as HTMLElement, 'Done'));
+    await waitFor(() => expect(panelEl()).toBeNull(), WAIT);
+    expect(document.body.textContent).not.toContain('used your code');   // in the panel only
+    await reopenPanel(t.container);
+    expect(line()).toMatch(/^An AI assistant used your code at /);
+    await closePanel();
+    await act(async () => { nav.tab1!('/'); });
+    await settle();
+    expect(withinButton(t.container, 'Connect AI').getAttribute('aria-disabled')).toBe('true');
+    await act(async () => { goHome!('/product/A/structure'); });
+    await screen.findByTestId('page-tab1');
+    await pressConnect(t.container);
+    expect(line()).toMatch(/^An AI assistant has used your code\. /);
+    await disconnectAndConfirm();
+    await waitFor(() => expect(panelEl()).toBeNull(), WAIT);
+    await connectFirstTime(t.container);
+    expect(line()).toBe('');
+  });
+});
+
+describe('W12 focus goes back to the navigation row\'s button', () => {
+  async function pairedFromTheKeyboard() {
+    seedProducts(['A', 'Alpha']);
+    const t = renderTab('/product/A/structure');
+    await screen.findByTestId('page-tab1');
+    await settle(1);
+    const row = withinButton(t.container, 'Connect AI');
+    row.focus();
+    fireEvent.click(row);
+    const connect = withinButton(document.body, 'Connect');
+    connect.focus();
+    fireEvent.click(connect);
+    await panelOpens();
+    return row;
+  }
+  it('after the consent window has led to the panel, and the panel closes', async () => {
+    const row = await pairedFromTheKeyboard();
+    expect(panelEl()?.contains(document.activeElement)).toBe(true);
+    await closePanel();
+    expect(row.textContent).toBe('AI');
+    expect(document.activeElement).toBe(row);
+  });
+  it('after Disconnect is confirmed', async () => {
+    const row = await pairedFromTheKeyboard();
+    withinButton(panelEl() as HTMLElement, 'Disconnect').focus();
+    await disconnectAndConfirm();
+    await waitFor(() => expect(panelEl()).toBeNull(), WAIT);
+    expect(row.textContent).toBe('Connect AI');
+    expect(document.activeElement).toBe(row);
   });
 });

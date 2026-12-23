@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { APP_VERSION } from '../lib/version';
 import { LICENSE_URL } from '../lib/tosConstants';
 import { AI_PRIVACY_URL } from '../lib/aiConstants';
+import { CONNECT_AI_SETUP_URL } from '../lib/constants';
 import { copyrightYear } from '../lib/copyrightYear';
 import HeadingRow from '../components/layout/HeadingRow';
 import Segments from '../components/account/Segments';
@@ -22,7 +23,6 @@ import { aboutHeldText, aboutUntilSignInText, aboutWhenSignedInText } from '../l
 
 const SOURCE_URL = 'https://github.com/famousdavis/spert-story-map';
 const HELP_URL = 'https://spertsuite.com/help/storymap';
-const CONNECT_AI_SETUP_URL = 'https://spertsuite.com/help/connect-ai';
 const QUICK_REFERENCE_PDF = '/SPERTStoryMap_Quick_Reference_Guide.pdf';
 const CONNECT_AI_PDF = '/SPERTStoryMap_Connect_AI_Guide.pdf';
 
@@ -110,7 +110,7 @@ export default function AboutView() {
                   <p className="sf-guide-text">{g.text}</p>
                 </div>
                 <a className="sf-guide-open" href={g.file} target="_blank" rel="noopener noreferrer">
-                  Open PDF<span aria-hidden="true"> ↗</span><span className="sf-sr">: {g.title} (opens in a new tab)</span>
+                  Open PDF<span aria-hidden="true"> ↗</span><span className="sf-sr"> ({g.title}, opens in a new tab)</span>
                 </a>
               </li>
             ))}

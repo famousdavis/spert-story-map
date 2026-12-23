@@ -12,14 +12,21 @@
  * Settings · About · Help Center. The product tab is the current page; "Products" is then a plain link back. At most
  * one item is current; none on a screen no item leads to (the changelog, a 404). Settings opens the app's Settings
  * dialog and is never current (D9). The tabs are text only (D3). The row sticks inside a product (X3).
+ *
+ * Connect AI (v0.63.0) is immediately left of Settings on every route, in a build with Firebase settings; a build without
+ * them has none. The other tests here run without; what the button shows and does is `connectAiRow.test.tsx`'s.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, within, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+
+const S = vi.hoisted(() => ({ firebase: false }));
+vi.mock('../lib/firebase', async orig => ({ ...(await orig<object>()), get isFirebaseAvailable() { return S.firebase; } }));
+
 import AppNav from '../components/layout/AppNav';
 import { req } from './testHelpers';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); S.firebase = false; });
 
 const TABS = ['Structure', 'Releases', 'Map', 'Sizing', 'Progress', 'Insights', 'Product Settings'];
 const HELP = 'Help Center (opens in a new tab)';
@@ -100,6 +107,13 @@ describe('the navigation row (contract §3 and §2, 2026-11-26)', () => {
     expect(help.getAttribute('target')).toBe('_blank');
   });
 
+  it('is the tight row on every screen, so nothing shifts when a product opens (v0.63.0)', () => {
+    for (const path of ['/', '/about', '/changelog', '/product/p1/structure', '/product/p1/storymap', '/nope']) {
+      expect(renderAt(path).nav.className.split(/\s+/), path).toContain('sf-nav--tight');
+      cleanup();
+    }
+  });
+
   it('sticks inside a product only (X3)', () => {
     for (const [path, sticky] of [['/', false], ['/about', false], ['/changelog', false], ['/product/p1/structure', true], ['/product/p1/storymap', true], ['/nope', false]] as const) {
       const { nav } = renderAt(path);
@@ -116,5 +130,24 @@ describe('the navigation row (contract §3 and §2, 2026-11-26)', () => {
     fireEvent.click(screen.getByRole('link', { name: 'Products' }));
     expect(scrollTo).toHaveBeenCalledWith(0, 0);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('Connect AI\'s place (v0.63.0)', () => {
+  const ROUTES = ['/', '/about', '/changelog', '/no-such-page', '/product/p1',
+    ...['structure', 'releases', 'storymap', 'sizing', 'progress', 'insights', 'settings'].map(t => `/product/p1/${t}`)];
+  const REST = ['Settings', 'About', 'Help Center ↗ (opens in a new tab)'];
+
+  it.each(ROUTES)('on %s: Connect AI, Settings, About, Help Center, each a direct child of the right zone', path => {
+    S.firebase = true;
+    const { app, work, names } = renderAt(path);
+    expect(names(app)).toEqual(['Connect AI', ...REST]);
+    expect(names(work)).not.toContain('Connect AI');
+    expect(app.children[0]?.tagName).toBe('BUTTON');
+  });
+
+  it.each(ROUTES)('on %s, in a build without Firebase settings: the last three alone', path => {
+    const { app, names } = renderAt(path);
+    expect(names(app)).toEqual(REST);
   });
 });

@@ -6,6 +6,8 @@ import type React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { HELP_CENTER_URL } from '../../lib/constants';
 import { framePlace, PRODUCT_TABS } from '../../lib/framePlace';
+import { isFirebaseAvailable } from '../../lib/firebase';
+import ConnectAiButton from '../ConnectAI/ConnectAiButton';
 
 /** Back to the top of the page on arrival, as the old "← Products" link did. */
 const toTop = () => window.scrollTo(0, 0);
@@ -44,7 +46,7 @@ interface AppNavProps {
 
 /**
  * The frame's navigation row (FRAME26, contract §3, v0.57.0): a full-width 44 px band under the brand row. Two zones:
- * the work items on the left, and Settings · About · Help Center ↗ on the right.
+ * the work items on the left, and Connect AI · Settings · About · Help Center ↗ on the right.
  *
  * The work zone is "Products" on every screen, then, inside a product, its seven tabs (William, 2026-11-26): Structure
  * · Releases · Map · Sizing · Progress · Insights · Product Settings. The product tab is the current page there, and
@@ -55,6 +57,12 @@ interface AppNavProps {
  * The current item carries `aria-current="page"`, which the frame's stylesheet draws as the underline; every other
  * item omits the attribute. A screen no item leads to (the changelog, the 404) marks none. Settings opens the app's
  * Settings dialog (Export Attribution, Notifications) and is never current.
+ *
+ * Connect AI is just left of Settings on every screen, and unavailable where no product is open (`ConnectAiButton`). An
+ * app built without Firebase settings has no Connect AI at all.
+ *
+ * Below 1280 px the items have 7 px at each side instead of 12 (`.sf-nav--tight`, v0.63.0), so every item fits at 1024 px
+ * with Connect AI in the row. The class is on every screen, so no item shifts when a product opens.
  *
  * Inside a product the row sticks to the top of the window (`.sf-nav--sticky`, exception X3); the brand row and the
  * product's heading row scroll away.
@@ -68,7 +76,7 @@ export default function AppNav({ onOpenSettings }: AppNavProps) {
   const place = framePlace(pathname);
   const current = (key: string) => (place.active === key ? ('page' as const) : undefined);
   return (
-    <nav className={place.sticky ? 'sf-nav sf-nav--sticky' : 'sf-nav'} data-sf="nav">
+    <nav className={place.sticky ? 'sf-nav sf-nav--tight sf-nav--sticky' : 'sf-nav sf-nav--tight'} data-sf="nav">
       <div className="sf-col sf-nav-row">
         <div className="sf-nav-work" data-sf="nav-work" onFocus={revealFocused}>
           <Link to="/" onClick={toTop} className="sf-tab" aria-current={current('products')}>Products</Link>
@@ -84,6 +92,7 @@ export default function AppNav({ onOpenSettings }: AppNavProps) {
           ))}
         </div>
         <div className="sf-nav-app" data-sf="nav-app">
+          {isFirebaseAvailable && <ConnectAiButton />}
           <button type="button" onClick={onOpenSettings} className="sf-tab">Settings</button>
           <Link to="/about" className="sf-tab" aria-current={current('about')}>About</Link>
           <a href={HELP_CENTER_URL} target="_blank" rel="noopener noreferrer" className="sf-help">

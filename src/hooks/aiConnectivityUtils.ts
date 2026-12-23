@@ -58,6 +58,13 @@ export interface SessionDocView {
   lastSeq: number;
   browserConnectedAt: Date | null;
   consentRead: boolean;
+  /** Changes each time an AI assistant uses a code; null: none has. Only compared: never shown, stored or logged. */
+  tokenHash: string | null;
+}
+
+/** The session doc's `tokenHash` field: null until an AI assistant has used a code. */
+export function toTokenHash(v: unknown): string | null {
+  return typeof v === 'string' && v !== '' ? v : null;
 }
 
 /** A doc that exists and is not past `expiresAt` (no `expiresAt` counts as live, as before). */

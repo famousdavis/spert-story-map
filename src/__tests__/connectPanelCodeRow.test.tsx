@@ -3,8 +3,8 @@
 // See LICENSE file in the project root for full license text.
 
 // @vitest-environment jsdom
-// B14 R-3: the session code sits on its own line, with Copy Code and Copy Prompt grouped on the
-// line below. jsdom does no layout, so this checks the structure only; the PR carries the
+// B14 R-3: the session code sits on its own line, with the two copy buttons grouped on the
+// line below (their words since v0.63.0: "Copy code" and "Copy prompt for your AI"). jsdom does no layout, so this checks the structure only; the PR carries the
 // measurement made in a browser.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
@@ -17,7 +17,7 @@ vi.mock('../lib/callables', () => ({
 }));
 
 const sessionState: AiSessionState = {
-  sessionActive: true, aiConnected: false, consentRead: true, sessionId: 's1', boundProductId: 'p1', notice: null,
+  sessionActive: true, aiConnected: false, consentRead: true, sessionId: 's1', boundProductId: 'p1', notice: null, codeUse: null,
 };
 
 afterEach(cleanup);
@@ -39,7 +39,7 @@ describe('Connect AI code row', () => {
     const group = row?.children[1];
     expect(group?.className.split(/\s+/)).toContain('flex');
     const labels = [...(group?.querySelectorAll('button') ?? [])].map(b => b.textContent);
-    expect(labels).toEqual(['Copy Code', 'Copy Prompt']);
+    expect(labels).toEqual(['Copy code', 'Copy prompt for your AI']);
     expect(group?.children).toHaveLength(2);
   });
 });

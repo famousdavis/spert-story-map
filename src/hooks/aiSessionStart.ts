@@ -24,6 +24,8 @@ export interface StartPlan {
   prevConsentRead: boolean | null;
   /** The session doc's recorded `createdAt`: the listener ends the session if it ever differs. Null: none recorded. */
   createdAt: SessionStamp | null;
+  /** The `tokenHash` a resumed session's doc already had: that code use is an earlier one. Null for a new session. */
+  tokenHash: string | null;
   /** The open product's own live session that names another product: replaced, ended once live. */
   replaced: OtherCandidate | null;
 }
@@ -42,7 +44,9 @@ export function classifyOwnRecord(
     return plan;
   }
   if (canResumeSession(true, view, openId, new Date())) {
-    return { ...plan, sessionId: record.sessionId, prevConsentRead: view.consentRead, createdAt: view.createdAt };
+    return {
+      ...plan, sessionId: record.sessionId, prevConsentRead: view.consentRead, createdAt: view.createdAt, tokenHash: view.tokenHash,
+    };
   }
   if (isSessionDocLive(view, new Date())) {
     // Live but no longer naming this product: replace it, and end it below.
@@ -75,7 +79,7 @@ export async function resumeSessionDoc(
     if (code === 'not-found' || code === 'permission-denied') {
       clearLastSeq(sessionId);
       removeSessionRecord(openId, sessionId);
-      return { ...plan, sessionId: crypto.randomUUID(), prevConsentRead: null, createdAt: null };
+      return { ...plan, sessionId: crypto.randomUUID(), prevConsentRead: null, createdAt: null, tokenHash: null };
     } else if (prevConsentRead && !consentRead) {
       // Privilege downgrade (Read → off) failed transiently. Revert
       // localStorage to the server's actual state (still consentRead:true).

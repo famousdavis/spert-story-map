@@ -1,5 +1,28 @@
 # Changelog
 
+## Version 0.63.0 (2026-12-23)
+
+### Changed
+
+- **Connect AI is now in the navigation row, just left of Settings, on every page.** It was beside the product's name. With no product open it is still there, but you can't use it until you open one. During an AI session it reads "AI", with a blue dot that pulses while your assistant is active and a grey dot while it is quiet.
+- **Disconnect asks before it ends the AI session.**
+- **The buttons in the Connect AI panel are clearer:** "Copy code", "Copy prompt for your AI", and a new "Done", which closes the panel and leaves the session running.
+- In a window narrower than 1280 pixels, the items in the navigation row sit closer together, to make room for Connect AI.
+
+### Added
+
+- **The Connect AI panel tells you when an AI assistant has used your code,** and at what time, if Story Map saw it happen.
+- The Connect AI panel links to the Connect AI setup page, for the first time you use an AI assistant.
+
+### Fixed
+
+- Disconnect ends the session that the panel shows.
+- On the About page, a screen reader now reads a guide's link as, for example, "Open PDF (Quick Reference Guide, opens in a new tab)".
+
+### Notes
+
+- Internal: tests 212 files and 4,320 tests before, 216 and 4,400 after. No dependency, Firestore rule or legal-document change.
+
 ## Version 0.62.2 (2026-12-22)
 
 ### Changed

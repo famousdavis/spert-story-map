@@ -16,7 +16,7 @@ type Where = { kind: 'where'; field: string; op: string; value: number };
 type Query = { kind: 'query'; col: Ref; constraints: Array<Where | { kind: 'orderBy' }> };
 type Listener = {
   tab: string; kind: 'ops' | 'session'; sessionId: string; afterSeq: number;
-  onNext: (s: unknown) => void; active: boolean;
+  onNext: (s: unknown) => void; onError: ((e: Error) => void) | undefined; active: boolean;
 };
 type Session = Record<string, unknown>;
 
@@ -48,12 +48,15 @@ export const server = {
   /** When set, updateDoc throws with this code (e.g. the doc went between a read and the write). */
   failUpdate: null as string | null,
   failRead: new Set<string>(),
+  /** While set, a session doc listener gets an error in place of its first delivery. */
+  sessionListenersFail: false,
   listeners: [] as Listener[],
   currentTab: 'tab1',
   reset() {
     this.sessions.clear(); this.ops.clear(); this.snapshotWrites = []; this.openProductIdWrites = [];
     this.teardownCalls = []; this.failTeardown = false; this.failCreate = false; this.createGate = null; this.failRead.clear();
     this.createdAt = null; this.readGate = null; this.updateGate = null; this.failUpdate = null;
+    this.sessionListenersFail = false;
     this.listeners = []; this.currentTab = 'tab1';
   },
   activeOpsListeners(sessionId: string) {
@@ -84,6 +87,20 @@ export const server = {
     const s = this.sessions.get(sessionId);
     for (const l of this.listeners) {
       if (l.active && l.kind === 'session' && l.sessionId === sessionId) l.onNext({ exists: () => !!s, data: () => s });
+    }
+  },
+  /** What a successful pairing leaves on the session doc: a new `tokenHash`. */
+  pair(sessionId: string, tokenHash: string) {
+    const s = this.sessions.get(sessionId);
+    if (!s) throw new Error('session_not_found');
+    s.tokenHash = tokenHash;
+    this.emit(sessionId);
+  },
+  /** The session doc's listeners fail, as Firestore's do: each gets the error and is dead from then on. */
+  failSessionListeners(sessionId: string) {
+    for (const l of this.listeners.filter(x => x.active && x.kind === 'session' && x.sessionId === sessionId)) {
+      l.active = false;
+      l.onError?.(Object.assign(new Error('unavailable'), { code: 'unavailable' }));
     }
   },
   /** landing's teardownAiSession: deletes ops, snapshot and the session doc. */
@@ -140,21 +157,22 @@ export const firestoreMock = {
       w.op === '>' ? o.seq > w.value : w.op === '<=' ? o.seq <= w.value : true));
     return { docs: ops.map(o => ({ data: () => o })) };
   },
-  onSnapshot: (target: Ref | Query, onNext: (s: unknown) => void) => {
+  onSnapshot: (target: Ref | Query, onNext: (s: unknown) => void, onError?: (e: Error) => void) => {
     if (target.kind === 'query') {
       const sessionId = sessionIdOf(target.col);
       const gt = target.constraints.find((c): c is Where => c.kind === 'where' && c.op === '>');
       const afterSeq = gt?.value ?? 0;
-      const l: Listener = { tab: server.currentTab, kind: 'ops', sessionId, afterSeq, onNext, active: true };
+      const l: Listener = { tab: server.currentTab, kind: 'ops', sessionId, afterSeq, onNext, onError, active: true };
       server.listeners.push(l);
       const initial = (server.ops.get(sessionId) ?? []).filter(o => o.seq > afterSeq);
       if (initial.length) queueMicrotask(() => { if (l.active) l.onNext(opsSnapshot(initial)); });
       return () => { l.active = false; };
     }
     const sessionId = sessionIdOf(target);
-    const l: Listener = { tab: server.currentTab, kind: 'session', sessionId, afterSeq: 0, onNext, active: true };
+    const l: Listener = { tab: server.currentTab, kind: 'session', sessionId, afterSeq: 0, onNext, onError, active: true };
     server.listeners.push(l);
     queueMicrotask(() => {
+      if (server.sessionListenersFail) { server.failSessionListeners(sessionId); return; }
       const s = server.sessions.get(sessionId);
       if (l.active) l.onNext({ exists: () => !!s, data: () => s });
     });
