@@ -18,7 +18,7 @@ import { AI_CONSENT_KEY, AI_CONSENT_VERSION } from '../lib/aiConstants';
 import { SESSIONS_COL } from '../lib/firestoreCollections';
 import {
   getLastSeq, setLastSeq, clearLastSeq, safeParseConsent, buildOpsQuery,
-  isBoundProduct, buildSwitchNotice, type SessionDocView,
+  isBoundProduct, buildSwitchNotice, toTokenHash, type SessionDocView,
 } from './aiConnectivityUtils';
 import {
   readSessionRecord, writeSessionRecord, removeSessionRecord, anySessionRecorded,
@@ -57,6 +57,11 @@ export interface AiSessionState {
   boundProductId: string | null;
   /** B15 R-4: the line naming an earlier session, shown until the panel closes or the session ends. */
   notice: string | null;
+  /**
+   * An AI assistant used this session's code: `at` is when this page saw it, or null when it was used before the page
+   * began watching. Null: not used yet. It stays when the panel closes, until the session ends or another code is used.
+   */
+  codeUse: { at: Date | null } | null;
 }
 export interface UseAiConnectivityResult {
   sessionState: AiSessionState;
@@ -72,7 +77,7 @@ export function useAiConnectivity(
   updateProduct: (updater: ProductUpdater) => void,
 ): UseAiConnectivityResult {
   const [sessionState, setSessionState] = useState<AiSessionState>({
-    sessionActive: false, aiConnected: false, consentRead: false, sessionId: null, boundProductId: null, notice: null,
+    sessionActive: false, aiConnected: false, consentRead: false, sessionId: null, boundProductId: null, notice: null, codeUse: null,
   });
   // ── Refs ──────────────────────────────────────────────────────────────────
   const productRef = useRef<Product | null>(product);
@@ -107,6 +112,9 @@ export function useAiConnectivity(
   const releaseLockRef = useRef<(() => void) | null>(null);
   // v0.62.2: the live session's recorded `createdAt` (null when none was recorded).
   const createdAtRef = useRef<SessionStamp | null>(null);
+  // The last `tokenHash` seen on the live session's doc. A different one means a code was just used. Set at go-live and
+  // reset only in localTeardown: a listener's retry must find the value it left.
+  const tokenHashRef = useRef<string | null>(null);
 
   useEffect(() => { productRef.current = product; }, [product]);
   useEffect(() => { consentReadRef.current = sessionState.consentRead; }, [sessionState.consentRead]);
@@ -122,6 +130,7 @@ export function useAiConnectivity(
     activeSessionIdRef.current = null;
     boundIdRef.current = null;
     createdAtRef.current = null;
+    tokenHashRef.current = null;
     releaseLockRef.current?.(); releaseLockRef.current = null;
     opRetryCountRef.current = 0;
     sessionRetryCountRef.current = 0;
@@ -249,7 +258,7 @@ export function useAiConnectivity(
         if (bound && other) endRefusedSession(bound, sessionId);
         else if (bound) removeSessionRecord(bound, sessionId);
         setSessionState({
-          sessionActive: false, aiConnected: false, consentRead: false, sessionId: null, boundProductId: null, notice: null,
+          sessionActive: false, aiConnected: false, consentRead: false, sessionId: null, boundProductId: null, notice: null, codeUse: null,
         });
         return;
       }
@@ -257,7 +266,10 @@ export function useAiConnectivity(
       const d = snap.data()!;
       const aiLastSeen = (d.aiLastSeenAt as { toDate?: () => Date } | null)?.toDate?.();
       const aiConnected = !!aiLastSeen && (Date.now() - aiLastSeen.getTime()) < 90_000;
-      setSessionState(prev => ({ ...prev, aiConnected }));
+      const hash = toTokenHash(d.tokenHash);
+      const used = hash !== null && hash !== tokenHashRef.current ? { at: new Date() } : null;
+      if (used) tokenHashRef.current = hash;
+      setSessionState(prev => ({ ...prev, aiConnected, codeUse: used ?? prev.codeUse }));
     };
     const onError = (err: FirestoreError) => {
       console.error('[AI] Session listener error:', err);
@@ -308,7 +320,7 @@ export function useAiConnectivity(
     if (!id || !activeSessionIdRef.current || !boundIdRef.current || id === boundIdRef.current) return;
     localTeardown();
     setSessionState(prev => ({
-      ...prev, sessionActive: false, aiConnected: false, sessionId: null, boundProductId: null, notice: null,
+      ...prev, sessionActive: false, aiConnected: false, sessionId: null, boundProductId: null, notice: null, codeUse: null,
     }));
   }, [product?.id, localTeardown]);
 
@@ -476,12 +488,13 @@ export function useAiConnectivity(
   // a resume); `othersReadAndLocked` is what S3 read of the other recorded sessions
   // and the lock names S5's query found (null on a resume, which does neither).
   const goLive = useCallback((
-    { sessionId, createdAt }: StartPlan, openId: string, openName: string, consentRead: boolean, lock: (() => void) | null,
+    { sessionId, createdAt, tokenHash }: StartPlan, openId: string, openName: string, consentRead: boolean, lock: (() => void) | null,
     othersReadAndLocked: { read: Awaited<ReturnType<typeof readOtherSessions>>; lockedNames: Set<string> | null } | null,
   ) => {
     activeSessionIdRef.current = sessionId;
     boundIdRef.current = openId;
     createdAtRef.current = createdAt;
+    tokenHashRef.current = tokenHash;
     releaseLockRef.current?.();
     releaseLockRef.current = lock ?? holdSessionLock(sessionId);
     const rec = readSessionRecord(openId);
@@ -491,7 +504,10 @@ export function useAiConnectivity(
     resubscribeOps(sessionId);
     resubscribeSession(sessionId);
     startHeartbeat(sessionId);
-    setSessionState({ sessionActive: true, aiConnected: false, consentRead, sessionId, boundProductId: openId, notice });
+    setSessionState({
+      sessionActive: true, aiConnected: false, consentRead, sessionId, boundProductId: openId, notice,
+      codeUse: tokenHash ? { at: null } : null,
+    });
     if (consentRead) scheduleSnapshot();
     endOtherSessions(judged);
   }, [resubscribeOps, resubscribeSession, startHeartbeat, scheduleSnapshot]);
@@ -565,7 +581,7 @@ export function useAiConnectivity(
     try {
       const exp = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
       const record = readSessionRecord(openId);
-      let plan: StartPlan = { sessionId: crypto.randomUUID(), prevConsentRead: null, createdAt: null, replaced: null };
+      let plan: StartPlan = { sessionId: crypto.randomUUID(), prevConsentRead: null, createdAt: null, tokenHash: null, replaced: null };
       if (record) {
         let view: SessionDocView;
         try { view = await readSessionDoc(dbNow(), record.sessionId); }
@@ -604,7 +620,7 @@ export function useAiConnectivity(
     }
     if (!anySessionRecorded()) localStorage.removeItem(AI_CONSENT_KEY);
     setSessionState({
-      sessionActive: false, aiConnected: false, consentRead: false, sessionId: null, boundProductId: null, notice: null,
+      sessionActive: false, aiConnected: false, consentRead: false, sessionId: null, boundProductId: null, notice: null, codeUse: null,
     });
   }, [teardown]);
 

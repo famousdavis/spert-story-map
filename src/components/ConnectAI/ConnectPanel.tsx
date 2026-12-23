@@ -4,9 +4,12 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Modal from '../ui/Modal';
+import ConfirmDialog from '../ui/ConfirmDialog';
 import { callGeneratePairingCode } from '../../lib/callables';
 import { functionsInstance } from '../../lib/firebase';
+import { CONNECT_AI_SETUP_URL } from '../../lib/constants';
 import { buildCopyPrompt } from './copyPrompt';
+import { codeUsedLine } from './codeUsedLine';
 import type { AiSessionState } from '../../hooks/useAiConnectivity';
 
 interface ConnectPanelProps {
@@ -15,6 +18,28 @@ interface ConnectPanelProps {
   sessionState: AiSessionState;
   onChangePermissions: (consentRead: boolean) => Promise<boolean>;
   onDisconnect: () => Promise<void>;
+}
+
+// The panel's four buttons, all at 14 px. A copy button's width is fixed, so nothing moves when it says "Copied".
+const OUTLINED = 'rounded border border-gray-200 dark:border-gray-700 py-1.5 text-sm hover:bg-gray-50 dark:hover:bg-gray-800';
+const COPY_CODE = `${OUTLINED} w-28 whitespace-nowrap text-gray-700 dark:text-gray-200 disabled:opacity-40`;
+const COPY_PROMPT = 'w-48 rounded border border-transparent bg-blue-600 py-1.5 text-sm font-medium whitespace-nowrap text-white '
+  + 'hover:bg-blue-700 disabled:opacity-40';
+
+/** Whether an AI is connected and, under it, that one used the code (every time, and until the session ends). */
+function AiStatus({ aiConnected, codeUse }: Pick<AiSessionState, 'aiConnected' | 'codeUse'>) {
+  return (
+    <div>
+      <div className="flex items-center gap-2 text-xs">
+        <span className={`w-2 h-2 rounded-full ${aiConnected ? 'bg-blue-500 animate-pulse' : 'bg-gray-300 dark:bg-gray-600'}`} />
+        <span className="text-gray-600 dark:text-gray-300">{aiConnected ? 'AI connected' : 'Waiting for AI…'}</span>
+      </div>
+      {/* Always here, so a screen reader hears the line when it appears. */}
+      <div role="status">
+        {codeUse && <p className="mt-2 text-gray-600 dark:text-gray-300">{codeUsedLine(codeUse.at)}</p>}
+      </div>
+    </div>
+  );
 }
 
 export default function ConnectPanel({
@@ -26,9 +51,18 @@ export default function ConnectPanel({
   const [copied, setCopied] = useState<'code' | 'prompt' | null>(null);
   const [permError, setPermError] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const refreshTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const sessionId = sessionState.sessionId;
+  // B15 R-5: no session, no panel. The layout also passes `open` only while the
+  // session belongs to the open product: after a history jump the panel's first
+  // render on the new product still carries the old session.
+  const panelOpen = open && !!sessionId;
+  // This component stays mounted while the panel is closed: a question left open goes with the panel, and does not
+  // come back with the next one.
+  if (!panelOpen && confirming) setConfirming(false);
+
   // The session the panel shows now, read when a code request returns.
   const sessionIdRef = useRef(sessionId);
   useEffect(() => { sessionIdRef.current = sessionId; }, [sessionId]);
@@ -89,92 +123,102 @@ export default function ConnectPanel({
   };
 
   const codeReady = !!code && !codeLoading;
-  // Copy Code emits the canonical WORD-NNNNNNNNNN (a word and 10 digits); the display
+  // "Copy code" emits the canonical WORD-NNNNNNNNNN (a word and 10 digits); the display
   // uses an interpunct.
   const displayCode = code ? code.replace('-', ' · ') : '';
 
   return (
-    // B15 R-5: no session, no panel. The layout also passes `open` only while the
-    // session belongs to the open product: after a history jump the panel's first
-    // render on the new product still carries the old session.
-    <Modal open={open && !!sessionId} onClose={onClose} title="AI session active">
-      <div className="space-y-4 text-sm">
-        {sessionState.notice && (
-          <p className="text-gray-700 dark:text-gray-200 bg-blue-50 dark:bg-blue-900/30 rounded-md px-3 py-2">
-            {sessionState.notice}
-          </p>
-        )}
-        <div>
-          <p className="text-gray-500 dark:text-gray-400 text-xs mb-1">Session code</p>
-          {codeError ? (
-            <div className="flex items-center gap-2">
-              <span className="text-red-600 dark:text-red-400 text-xs">Couldn’t generate a code.</span>
-              <button onClick={fetchCode} className="text-xs text-blue-600 hover:underline dark:text-blue-400">Retry</button>
-            </div>
-          ) : (
-            <div className="flex flex-col items-start gap-2">
-              <span className="font-mono text-lg tracking-wide whitespace-nowrap text-gray-900 dark:text-gray-100">
-                {codeReady ? displayCode : '••••• · ••••••••••'}
-              </span>
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={() => copy('code')} disabled={!codeReady}
-                  className="px-2 py-1 text-xs rounded-md bg-gray-100 hover:bg-gray-200 disabled:opacity-40 dark:bg-gray-800 dark:hover:bg-gray-700"
-                >
-                  {copied === 'code' ? 'Copied!' : 'Copy Code'}
-                </button>
-                <button
-                  onClick={() => copy('prompt')} disabled={!codeReady}
-                  className="px-2 py-1 text-xs rounded-md bg-gray-100 hover:bg-gray-200 disabled:opacity-40 dark:bg-gray-800 dark:hover:bg-gray-700"
-                >
-                  {copied === 'prompt' ? 'Copied!' : 'Copy Prompt'}
-                </button>
-              </div>
-            </div>
+    <>
+      <Modal open={panelOpen} onClose={onClose} title="AI session active">
+        <div className="space-y-4 text-sm">
+          {sessionState.notice && (
+            <p className="text-gray-700 dark:text-gray-200 bg-blue-50 dark:bg-blue-900/30 rounded-md px-3 py-2">
+              {sessionState.notice}
+            </p>
           )}
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-            {codeLoading ? 'Generating code…' : 'Valid 15 min · refreshes automatically'}
-          </p>
-        </div>
-
-        <p className="text-gray-600 dark:text-gray-300">
-          Paste this into your AI chatbot. It will ask you what to build before doing anything.
-        </p>
-
-        <p className="text-xs text-amber-700 dark:text-amber-400">
-          ⚠ Don’t switch products while the AI is building.
-        </p>
-
-        <div className="flex items-center gap-2 text-xs">
-          <span className={`w-2 h-2 rounded-full ${sessionState.aiConnected ? 'bg-blue-500 animate-pulse' : 'bg-gray-300 dark:bg-gray-600'}`} />
-          <span className="text-gray-600 dark:text-gray-300">
-            {sessionState.aiConnected ? 'AI connected' : 'Waiting for AI…'}
-          </span>
-        </div>
-
-        <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-gray-800">
-          <div className="text-xs text-gray-600 dark:text-gray-300">
-            Permissions: <span className="font-medium">Write</span>
-            {sessionState.consentRead && <span> · <span className="font-medium">Read</span></span>}
+          <div>
+            <p className="text-gray-500 dark:text-gray-400 text-xs mb-1">Session code</p>
+            {codeError ? (
+              <div className="flex items-center gap-2">
+                <span className="text-red-600 dark:text-red-400 text-xs">Couldn’t generate a code.</span>
+                <button onClick={fetchCode} className="text-xs text-blue-600 hover:underline dark:text-blue-400">Retry</button>
+              </div>
+            ) : (
+              <div className="flex flex-col items-start gap-2">
+                <span className="font-mono text-lg tracking-wide whitespace-nowrap text-gray-900 dark:text-gray-100">
+                  {codeReady ? displayCode : '••••• · ••••••••••'}
+                </span>
+                <div className="flex items-center gap-3">
+                  <button onClick={() => copy('code')} disabled={!codeReady} className={COPY_CODE}>
+                    {copied === 'code' ? 'Copied' : 'Copy code'}
+                  </button>
+                  <button onClick={() => copy('prompt')} disabled={!codeReady} className={COPY_PROMPT}>
+                    {copied === 'prompt' ? 'Copied' : 'Copy prompt for your AI'}
+                  </button>
+                </div>
+              </div>
+            )}
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              {codeLoading ? 'Generating code…' : 'Valid 15 min · refreshes automatically'}
+            </p>
+            {/* The arrow's leading space is inside its no-wrap span, so "↗" never starts a line alone. The space before the
+                hidden words is its own text node: inside their span, the link's name would lose it (as in `AppNav`). */}
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              First time with this AI? See the{' '}
+              <a
+                href={CONNECT_AI_SETUP_URL} target="_blank" rel="noopener noreferrer"
+                className="text-blue-600 hover:underline dark:text-blue-400"
+              >
+                Connect AI setup page<span aria-hidden="true" className="whitespace-nowrap"> ↗</span>{' '}
+                <span className="sr-only">(opens in a new tab)</span>
+              </a>
+            </p>
           </div>
-          <button
-            onClick={handleToggleRead}
-            className="text-xs text-blue-600 hover:underline dark:text-blue-400"
-          >
-            {sessionState.consentRead ? 'Turn off Read' : 'Turn on Read'}
-          </button>
-        </div>
-        {permError && <p className="text-xs text-red-600 dark:text-red-400">Couldn’t update permissions. Try again.</p>}
 
-        <div className="pt-2">
-          <button
-            onClick={handleDisconnect} disabled={disconnecting}
-            className="w-full px-3 py-2 text-sm font-medium rounded-md border border-gray-200 text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-          >
-            {disconnecting ? 'Disconnecting…' : 'Disconnect'}
-          </button>
+          <p className="text-gray-600 dark:text-gray-300">
+            Paste this into your AI chatbot. It will ask you what to build before doing anything.
+          </p>
+
+          <p className="text-xs text-amber-700 dark:text-amber-400">
+            ⚠ Don’t switch products while the AI is building.
+          </p>
+
+          <AiStatus aiConnected={sessionState.aiConnected} codeUse={sessionState.codeUse} />
+
+          <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-gray-800">
+            <div className="text-xs text-gray-600 dark:text-gray-300">
+              Permissions: <span className="font-medium">Write</span>
+              {sessionState.consentRead && <span> · <span className="font-medium">Read</span></span>}
+            </div>
+            <button
+              onClick={handleToggleRead}
+              className="text-xs text-blue-600 hover:underline dark:text-blue-400"
+            >
+              {sessionState.consentRead ? 'Turn off Read' : 'Turn on Read'}
+            </button>
+          </div>
+          {permError && <p className="text-xs text-red-600 dark:text-red-400">Couldn’t update permissions. Try again.</p>}
+
+          <div className="flex items-center justify-between pt-2">
+            <button
+              onClick={() => setConfirming(true)} disabled={disconnecting}
+              className={`${OUTLINED} px-3 text-red-600 dark:text-red-400 disabled:opacity-50`}
+            >
+              {disconnecting ? 'Disconnecting…' : 'Disconnect'}
+            </button>
+            <button onClick={onClose} className={`${OUTLINED} px-4 text-gray-700 dark:text-gray-200`}>Done</button>
+          </div>
         </div>
-      </div>
-    </Modal>
+      </Modal>
+      {/* Beside the panel's Modal and after it, with `onClose` inline: Escape then closes the question alone. */}
+      <ConfirmDialog
+        open={panelOpen && confirming}
+        onClose={() => setConfirming(false)}
+        onConfirm={() => { void handleDisconnect(); }}
+        title="End this AI session?"
+        message="The AI will no longer be able to change this product. To use an AI again, press Connect AI to start a new session."
+        confirmLabel="Disconnect"
+      />
+    </>
   );
 }

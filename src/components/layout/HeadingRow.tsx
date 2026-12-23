@@ -10,11 +10,11 @@ interface HeadingRowProps {
   /** The full text, shown on hover when a long heading is cut short with an ellipsis (contract §7, "Long names"). */
   title?: string;
   /**
-   * Status text just left of the toolbar, OUTSIDE it: a product's "Saved …" line (D10). It is not a button, so it
-   * keeps its own 12 px size; the toolbar's children are all held to the frame's 36 px button.
+   * Status text just left of the toolbar, OUTSIDE it, or last on a row without one: a product's "Saved …" line (D10).
+   * It is not a button, so it keeps its own 12 px size; the toolbar's children are all held to the frame's 36 px button.
    */
   status?: ReactNode;
-  /** The page's own buttons, flush right on the row: the Products page's four, a product's Connect AI. */
+  /** The page's own buttons, flush right on the row: the Products page's four. A product has none. */
   toolbar?: ReactNode;
 }
 

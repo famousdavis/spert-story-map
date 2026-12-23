@@ -5,7 +5,7 @@
 import { PRODUCT_DEFINITION } from '../../lib/constants';
 
 /**
- * The "Copy Prompt" payload the user pastes into their AI chatbot. The
+ * The "Copy prompt for your AI" payload the user pastes into their AI chatbot. The
  * canonical WORD-NNNNNNNNNN pairing code (a word and 10 digits) is interpolated
  * in. Keep the modeling guidance in sync with the MCP tool descriptions in the
  * Landing Page repo.

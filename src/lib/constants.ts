@@ -69,3 +69,6 @@ export const RIB_NAME_TOOLTIP_DELAY = 500;
  * spert-landing-page repo (`src/data/help.ts` lists the guides).
  */
 export const HELP_CENTER_URL = 'https://spertsuite.com/help/storymap';
+
+/** The Help Center's page on setting up an AI assistant. Linked from About and from the Connect AI panel. */
+export const CONNECT_AI_SETUP_URL = 'https://spertsuite.com/help/connect-ai';

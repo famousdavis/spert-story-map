@@ -6,7 +6,7 @@ import { doc, getDocFromServer } from 'firebase/firestore';
 import type { Firestore } from 'firebase/firestore';
 import { SESSIONS_COL } from '../lib/firestoreCollections';
 import {
-  getLastSeq, clearLastSeq, isSessionDocLive, isSessionInUse, changesWaiting,
+  getLastSeq, clearLastSeq, isSessionDocLive, isSessionInUse, changesWaiting, toTokenHash,
   type OtherSession, type SessionDocView,
 } from './aiConnectivityUtils';
 import { removeSessionRecord, removeLegacySessionId, listRecordedSessions, toSessionStamp, type KnownSession } from '../lib/aiSessionRecords';
@@ -28,7 +28,7 @@ function toDate(v: unknown): Date | null {
 export async function readSessionDoc(database: Firestore, sessionId: string): Promise<SessionDocView> {
   const snap = await getDocFromServer(doc(database, SESSIONS_COL, sessionId));
   if (!snap.exists()) {
-    return { exists: false, createdAt: null, expiresAt: null, openProductId: null, lastSeq: 0, browserConnectedAt: null, consentRead: false };
+    return { exists: false, createdAt: null, expiresAt: null, openProductId: null, lastSeq: 0, browserConnectedAt: null, consentRead: false, tokenHash: null };
   }
   const d = (snap.data() ?? {}) as Record<string, unknown>;
   return {
@@ -39,6 +39,7 @@ export async function readSessionDoc(database: Firestore, sessionId: string): Pr
     lastSeq: typeof d.lastSeq === 'number' ? d.lastSeq : 0,
     browserConnectedAt: toDate(d.browserConnectedAt),
     consentRead: d.consentRead === true,
+    tokenHash: toTokenHash(d.tokenHash),
   };
 }
 

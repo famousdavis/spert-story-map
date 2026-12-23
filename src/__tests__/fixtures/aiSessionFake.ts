@@ -16,7 +16,7 @@ type Where = { kind: 'where'; field: string; op: string; value: number };
 type Query = { kind: 'query'; col: Ref; constraints: Array<Where | { kind: 'orderBy' }> };
 type Listener = {
   tab: string; kind: 'ops' | 'session'; sessionId: string; afterSeq: number;
-  onNext: (s: unknown) => void; active: boolean;
+  onNext: (s: unknown) => void; onError: ((e: Error) => void) | undefined; active: boolean;
 };
 type Session = Record<string, unknown>;
 
@@ -86,6 +86,20 @@ export const server = {
       if (l.active && l.kind === 'session' && l.sessionId === sessionId) l.onNext({ exists: () => !!s, data: () => s });
     }
   },
+  /** What a successful pairing leaves on the session doc: a new `tokenHash`. */
+  pair(sessionId: string, tokenHash: string) {
+    const s = this.sessions.get(sessionId);
+    if (!s) throw new Error('session_not_found');
+    s.tokenHash = tokenHash;
+    this.emit(sessionId);
+  },
+  /** The session doc's listeners fail, as Firestore's do: each gets the error and is dead from then on. */
+  failSessionListeners(sessionId: string) {
+    for (const l of this.listeners.filter(x => x.active && x.kind === 'session' && x.sessionId === sessionId)) {
+      l.active = false;
+      l.onError?.(Object.assign(new Error('unavailable'), { code: 'unavailable' }));
+    }
+  },
   /** landing's teardownAiSession: deletes ops, snapshot and the session doc. */
   teardown(sessionId: string) {
     this.sessions.delete(sessionId); this.ops.delete(sessionId);
@@ -140,19 +154,19 @@ export const firestoreMock = {
       w.op === '>' ? o.seq > w.value : w.op === '<=' ? o.seq <= w.value : true));
     return { docs: ops.map(o => ({ data: () => o })) };
   },
-  onSnapshot: (target: Ref | Query, onNext: (s: unknown) => void) => {
+  onSnapshot: (target: Ref | Query, onNext: (s: unknown) => void, onError?: (e: Error) => void) => {
     if (target.kind === 'query') {
       const sessionId = sessionIdOf(target.col);
       const gt = target.constraints.find((c): c is Where => c.kind === 'where' && c.op === '>');
       const afterSeq = gt?.value ?? 0;
-      const l: Listener = { tab: server.currentTab, kind: 'ops', sessionId, afterSeq, onNext, active: true };
+      const l: Listener = { tab: server.currentTab, kind: 'ops', sessionId, afterSeq, onNext, onError, active: true };
       server.listeners.push(l);
       const initial = (server.ops.get(sessionId) ?? []).filter(o => o.seq > afterSeq);
       if (initial.length) queueMicrotask(() => { if (l.active) l.onNext(opsSnapshot(initial)); });
       return () => { l.active = false; };
     }
     const sessionId = sessionIdOf(target);
-    const l: Listener = { tab: server.currentTab, kind: 'session', sessionId, afterSeq: 0, onNext, active: true };
+    const l: Listener = { tab: server.currentTab, kind: 'session', sessionId, afterSeq: 0, onNext, onError, active: true };
     server.listeners.push(l);
     queueMicrotask(() => {
       const s = server.sessions.get(sessionId);

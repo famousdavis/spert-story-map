@@ -7,9 +7,9 @@
 /**
  * N7 (FRAME26, v0.57.0): inside a product, the product's own heading row (contract §7).
  * - The product's name is the page's `h1`, with the full name in `title` (the frame cuts it with an ellipsis).
- * - Connect AI is the toolbar's one button, the frame's 36 px `.sf-btn`, in both of its states (D10, OP4).
- * - Saved is status text just left of the toolbar, OUTSIDE it, at 12 px in the frame's muted colour, which clears 4.5
- *   on both grounds (D10).
+ * - The row has no toolbar: Connect AI, its one button before v0.63.0, is in the navigation row (`connectAiRow.test`).
+ * - Saved is status text, the row's last item, at 12 px in the frame's muted colour, which clears 4.5 on both grounds
+ *   (D10).
  * - While the product loads, or when it cannot be found, the frame stays and the heading row reads "Product" (D13).
  * - The product's own notices (a failed save, a part left out on load) sit below its heading row, not in the frame's
  *   notices slot, which is the app's (D12).
@@ -101,40 +101,19 @@ describe('the product\'s heading row (contract §7)', () => {
     expect(document.querySelectorAll('h1')).toHaveLength(1);
   });
 
-  it('Connect AI is the toolbar\'s one button, `.sf-btn`, "Connect AI" with no session', async () => {
-    const { row } = await open();
-    const toolbar = req(row.querySelector<HTMLElement>('[data-sf="toolbar"]'), 'toolbar');
-    const buttons = Array.from(toolbar.children);
-    expect(buttons).toHaveLength(1);
-    const b = req(buttons[0], 'Connect AI');
-    expect(b.textContent).toBe('Connect AI');
-    expect(b.getAttribute('title')).toBe('Connect an AI assistant');
-    expect(b.className.split(/\s+/)).toContain('sf-btn');
+  it.each([['with no session', false], ['with a session', true]])('%s: no toolbar and no Connect AI in the row (v0.63.0)', async (_, live) => {
+    S.session = { sessionActive: live, aiConnected: live, boundProductId: live ? 'p1' : null };
+    const { row, main } = await open();
+    expect(row.querySelector('[data-sf="toolbar"], button')).toBeNull();
+    expect(within(main).queryByRole('button', { name: /^(Connect )?AI$/ })).toBeNull();
+    expect(screen.getAllByRole('button', { name: live ? 'AI' : 'Connect AI' })).toHaveLength(1);   // must find: the row's
   });
 
-  it('with a session it reads "AI", with its dot, and says the session is active', async () => {
-    S.session = { sessionActive: true, aiConnected: true, boundProductId: 'p1' };
-    const { row } = await open();
-    const b = req(row.querySelector<HTMLElement>('[data-sf="toolbar"] button'), 'AI');
-    expect(b.textContent).toBe('AI');
-    expect(b.getAttribute('title')).toBe('AI session active');
-    expect(b.querySelector('span')?.className).toContain('animate-pulse');
-    expect(b.className.split(/\s+/)).toContain('sf-btn');
-  });
-
-  it('without Firebase there is no Connect AI and so no toolbar', async () => {
-    S.firebase = false;
-    const { row } = await open();
-    expect(row.querySelector('[data-sf="toolbar"]')).toBeNull();
-  });
-
-  it('Saved sits just left of the toolbar, outside it, at 12 px in the frame\'s muted colour (D10)', async () => {
+  it('Saved is the row\'s last item, after the name, at 12 px in the frame\'s muted colour (D10)', async () => {
     S.lastSaved = new Date();
     const { row } = await open();
     const saved = req(Array.from(row.children).find(c => /^Saved /.test(c.textContent ?? '')) ?? null, 'Saved');
-    const toolbar = req(row.querySelector('[data-sf="toolbar"]'), 'toolbar');
-    expect(toolbar.contains(saved)).toBe(false);
-    expect(saved.nextElementSibling).toBe(toolbar);
+    expect(Array.from(row.children)).toEqual([row.querySelector('h1'), saved]);
     expect(saved.className.split(/\s+/)).toEqual(expect.arrayContaining(['text-xs', 'text-[color:var(--sf-text-muted)]']));
     expect(contrast(token('light', 'sf-text-muted'), token('light', 'sf-page'))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(token('dark', 'sf-text-muted'), token('dark', 'sf-page'))).toBeGreaterThanOrEqual(4.5);

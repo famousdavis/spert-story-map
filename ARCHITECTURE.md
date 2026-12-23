@@ -101,10 +101,10 @@ src/
 │   ├── layout/                       # The SPERT® Suite app frame (FRAME26, v0.57.0)
 │   │   ├── AppShell.tsx              # The layout route around every page: skip link, brand row, nav row, notices slot, main, footer, Settings dialog
 │   │   ├── AppHeader.tsx             # Brand row: the brand link (favicon + gradient title), tagline, theme button, account chip
-│   │   ├── AppNav.tsx                # Navigation row: Products (+ a product's seven tabs) · Settings · About · Help Center
+│   │   ├── AppNav.tsx                # Navigation row: Products (+ a product's seven tabs) · Connect AI · Settings · About · Help Center
 │   │   ├── AppFooter.tsx             # The footer (two lines; wording and links unchanged)
 │   │   ├── HeadingRow.tsx            # A page's heading row: its h1, optional status text, toolbar
-│   │   └── ProductLayout.tsx         # A product's heading row (name, Saved, Connect AI), its notices, outlet context
+│   │   └── ProductLayout.tsx         # A product's heading row (name, Saved), its notices, its Connect AI session, outlet context
 │   ├── settings/                     # Global and per-project settings components
 │   │   ├── AppSettingsModal.tsx      # Global settings modal (storage mode + export attribution)
 │   │   ├── StorageSection.tsx        # Storage mode toggle, auth UI, migration controls

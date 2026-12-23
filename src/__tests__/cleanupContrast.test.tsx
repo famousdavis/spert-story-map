@@ -7,7 +7,8 @@
 /**
  * Text and controls made readable in FRAME26's clean-up (v0.58.0), each measured failing on production v0.57.0 in
  * Chrome (canvas-composited, a real mouse hover):
- * - S1 Connect AI, inactive: 2.60 light / 3.67 dark at rest. Now the frame's muted text, its text colour on hover.
+ * - S1 Connect AI, inactive: 2.60 light / 3.67 dark at rest. Now the frame's muted text, its text colour on hover; since
+ *   v0.63.0 a navigation item, whose colours are the stylesheet's `.sf-tab` rules.
  * - S2 "← Back to Products" on About and the changelog: the same 2.60 / 3.67, the same fix.
  * - S3 ConnectPanel's Retry: 3.38 in dark (no dark colour). Now blue-400 in dark.
  * - ConnectPanel's "Valid 15 min · refreshes automatically" / "Generating code…": gray-400 / gray-500, as S1.
@@ -44,7 +45,8 @@ vi.mock('../lib/callables', () => ({ callGeneratePairingCode: vi.fn(async () => 
 vi.mock('../lib/StorageProvider', () => ({ useStorage: () => ({ driver: { onSaveError: () => () => {}, loadPreferences: () => Promise.resolve({}) }, mode: 'local', storageReady: true }) }));
 vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: false }) }));
 
-import ProductLayout from '../components/layout/ProductLayout';
+import ConnectAiButton from '../components/ConnectAI/ConnectAiButton';
+import { ConnectAiStatusContext } from '../components/ConnectAI/connectAiNav';
 import ChangelogView from '../pages/ChangelogView';
 import ConnectPanel from '../components/ConnectAI/ConnectPanel';
 import Modal from '../components/ui/Modal';
@@ -136,10 +138,14 @@ describe('the palette is the installed Tailwind theme\'s (re-measure in Chrome i
 });
 
 describe('each element clears its bar, both themes, at rest and on hover', () => {
-  it('S1: Connect AI, inactive, on the page ground (≥ 4.5)', async () => {
-    await renderAt('/product/p1/structure', <Route path="/product/:productId" element={<ProductLayout />}><Route path="structure" element={<p>S</p>} /></Route>);
+  it('S1: Connect AI, inactive, on the page ground (≥ 4.5)', () => {
+    render(<ConnectAiStatusContext value={{ live: false, active: false }}><ConnectAiButton /></ConnectAiStatusContext>);
     const button = screen.getByRole('button', { name: 'Connect AI' });
-    expect(check({ name: 'Connect AI', cls: () => classesOf(button), ground: t => PAGE[t], min: 4.5 })).toEqual([]);
+    expect(classesOf(button)).toEqual(['sf-tab']);   // no colour of its own: the stylesheet's rules decide
+    const ruleColour = (selector: string) => `text-[color:var(${req(new RegExp(`\\n${selector} \\{[^}]*?[ ;]color: var\\((--[a-z-]+)\\)`).exec(FRAME)?.[1], selector)})]`;
+    const cls = () => [ruleColour('\\.sf-tab'), `hover:${ruleColour('\\.sf-tab:hover')}`];
+    expect(cls()).toEqual(['text-[color:var(--sf-text-muted)]', 'hover:text-[color:var(--sf-text)]']);
+    expect(check({ name: 'Connect AI', cls, ground: t => PAGE[t], min: 4.5 })).toEqual([]);
   });
 
   it('S2: "← Back to Products" on the changelog, on the page ground (≥ 4.5); About has none since v0.59.0', async () => {
@@ -150,7 +156,7 @@ describe('each element clears its bar, both themes, at rest and on hover', () =>
 
   it('S3 and the code line: ConnectPanel\'s Retry and "Valid 15 min …" on the dialog\'s card (≥ 4.5)', async () => {
     render(<ConnectPanel open onClose={() => {}} onChangePermissions={async () => true} onDisconnect={async () => {}}
-      sessionState={{ sessionActive: true, aiConnected: false, consentRead: true, sessionId: 's1', boundProductId: 'p1', notice: null }} />);
+      sessionState={{ sessionActive: true, aiConnected: false, consentRead: true, sessionId: 's1', boundProductId: 'p1', notice: null, codeUse: null }} />);
     const retry = await screen.findByRole('button', { name: 'Retry' });
     const line = req(screen.getByText(/Valid 15 min|Generating code/), 'the code line');
     const card = { light: '#ffffff', dark: hex('gray-900') }; // Modal's card: bg-white dark:bg-gray-900

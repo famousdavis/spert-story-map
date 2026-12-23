@@ -3,6 +3,7 @@
 // See LICENSE file in the project root for full license text.
 
 import { useState, useEffect, useCallback, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useParams, useLocation, Outlet, useNavigate } from 'react-router-dom';
 import { useProduct } from '../../hooks/useProduct';
 import { useStorage } from '../../lib/StorageProvider';
@@ -12,11 +13,11 @@ import CloudLoadNotice from '../ui/CloudLoadNotice';
 import ErrorBoundary from '../ui/ErrorBoundary';
 import HeadingRow from './HeadingRow';
 import { useAiConnectivity } from '../../hooks/useAiConnectivity';
-import { isFirebaseAvailable } from '../../lib/firebase';
 import { AI_CONSENT_KEY, AI_CONSENT_VERSION } from '../../lib/aiConstants';
 import { anySessionRecorded } from '../../lib/aiSessionRecords';
 import ConsentModal from '../ConnectAI/ConsentModal';
 import ConnectPanel from '../ConnectAI/ConnectPanel';
+import { usePublishConnectAi } from '../ConnectAI/connectAiNav';
 import { UnreachableBody } from '../account/AccountBody';
 import { useAutoRetry } from '../../account/retry';
 
@@ -73,10 +74,18 @@ export default function ProductLayout() {
     }
   }, [sessionState.sessionActive, startSession]);
 
-  // Consent modal "Connect": start the session, then swap to the panel.
+  // The navigation row's Connect AI button shows this product's session, and is unavailable while no product is shown.
+  const shown = !!product && !loading && !(unreachable && signedIn);
+  usePublishConnectAi(shown, sessionState.sessionActive, sessionState.aiConnected, handleConnectAiClick);
+
+  // Consent modal "Connect": start the session, then swap to the panel. The modal closes first, on its own, so focus is
+  // back on the navigation row's button when the panel opens, and returns there when the panel closes.
   const handleConsentConnect = useCallback(async (consentRead: boolean) => {
     const ok = await startSession(consentRead);
-    if (ok) { setShowAiConsent(false); setShowAiPanel(true); }
+    if (ok) {
+      flushSync(() => setShowAiConsent(false));
+      setShowAiPanel(true);
+    }
     return ok;
   }, [startSession]);
 
@@ -107,7 +116,7 @@ export default function ProductLayout() {
   // Inside the frame (FRAME26, v0.57.0): the navigation row already shows this product's tabs, read from the route,
   // so while the product loads, or cannot be found, only the body says so. On the Map and Sizing `main` runs full
   // bleed (X2), so the heading row and the product's notices sit in the shared column there.
-  if (!product || loading || (unreachable && signedIn)) {
+  if (!shown) {
     return (
       <ProductColumn canvas={isCanvasView}>
         <HeadingRow>Product</HeadingRow>
@@ -117,37 +126,18 @@ export default function ProductLayout() {
   }
 
   // The product's own heading row (contract §7): its name is the page's h1, one line, cut with an ellipsis, the full
-  // name in `title`. Saved is status text just left of the toolbar, outside it, at its own 12 px (D10), in the frame's
-  // muted colour (4.84 : 1 on #ffffff, 6.82 on #101828). Connect AI is the toolbar's one button, 36 px (`.sf-btn`).
-  // Inactive, it is the theme button's rule (v0.58.0): the frame's muted text, the text colour on hover (4.84 / 6.82,
-  // 12.63 / 14.40); it was gray-400 / gray-500, 2.60 / 3.67. Active, unchanged.
+  // name in `title`. Saved is status text, the row's last item, flush right, at its own 12 px (D10), in the frame's muted
+  // colour (4.84 : 1 on #ffffff, 6.82 on #101828). The row has no toolbar: Connect AI is in the navigation row.
   const saved = lastSaved ? (
     <span className="flex-none text-xs whitespace-nowrap text-[color:var(--sf-text-muted)]">
       Saved {formatRelativeTime(lastSaved)}
     </span>
   ) : null;
-  const connectAi = isFirebaseAvailable ? (
-    <button type="button" onClick={handleConnectAiClick}
-      title={sessionState.sessionActive ? 'AI session active' : 'Connect an AI assistant'}
-      className={`sf-btn px-2.5 rounded-md transition-colors ${
-        sessionState.sessionActive
-          ? 'text-blue-600 bg-blue-50 dark:text-blue-400 dark:bg-blue-900/20'
-          : 'text-[color:var(--sf-text-muted)] hover:text-[color:var(--sf-text)]'
-      }`}
-    >
-      {sessionState.sessionActive && (
-        <span className={`w-1.5 h-1.5 rounded-full ${
-          sessionState.aiConnected ? 'bg-blue-500 animate-pulse' : 'bg-gray-400'
-        }`} />
-      )}
-      {sessionState.sessionActive ? 'AI' : 'Connect AI'}
-    </button>
-  ) : null;
 
   return (
     <>
       <ProductColumn canvas={isCanvasView}>
-        <HeadingRow title={product.name} status={saved} toolbar={connectAi}>{product.name}</HeadingRow>
+        <HeadingRow title={product.name} status={saved}>{product.name}</HeadingRow>
 
         {/* The product's own notices, below its heading row: they belong to this product on every tab, not to the
             app, so they are not in the frame's notices slot. The save error's words follow signing in: an account's

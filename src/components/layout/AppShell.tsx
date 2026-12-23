@@ -11,6 +11,7 @@ import AppNav from './AppNav';
 import AppFooter from './AppFooter';
 import AppSettingsModal from '../settings/AppSettingsModal';
 import AppAnnouncer from './AppAnnouncer';
+import ConnectAiNavProvider from '../ConnectAI/ConnectAiNavProvider';
 import InvitationBanner from '../ui/InvitationBanner';
 import AiTeardownBanner from '../ui/AiTeardownBanner';
 import FirstRunBanner from '../ui/FirstRunBanner';
@@ -30,7 +31,8 @@ import { notifyPath, setAccountNavigator } from '../../account/navigation';
  * frame-check, reads. Mounted once, so the notices below are too (as they were in `App.tsx` before).
  *
  * Each page renders its own heading row and body into `main`. A product's page keeps everything product-scoped
- * (`ProductLayout`): its name, Saved, Connect AI and its own notices.
+ * (`ProductLayout`): its name, Saved, its own notices, and its Connect AI session, whose button is in the navigation row
+ * (`ConnectAiNavProvider` joins the two).
  *
  * The notices slot holds the app-wide notices in the account contract's order (ACCOUNT-CONTRACT §11.1, v0.62.0): the
  * invitation, the first-run banner, a Terms sign-out, a sign-out this page did not start, the local-storage caution,
@@ -67,27 +69,29 @@ export default function AppShell() {
   useAccountNavigator(pathname);
   const openSettings = () => setShowSettings(true);
   return (
-    <div className="sf-app" data-sf="app">
-      <a href="#main" className="sf-skip" data-sf="skip">Skip to main content</a>
-      <AppHeader theme={theme} onToggleTheme={toggleTheme} />
-      <AppNav onOpenSettings={openSettings} />
-      <div className="sf-col sf-notices" data-sf="notices">
-        <InvitationBanner />
-        <FirstRunBanner />
-        <SignOutNotice />
-        <LocalStorageCaution />
-        <MovedLineNotice />
-        {pathname === '/' && <CandidatesLine />}
-        <AiTeardownBanner />
+    <ConnectAiNavProvider>
+      <div className="sf-app" data-sf="app">
+        <a href="#main" className="sf-skip" data-sf="skip">Skip to main content</a>
+        <AppHeader theme={theme} onToggleTheme={toggleTheme} />
+        <AppNav onOpenSettings={openSettings} />
+        <div className="sf-col sf-notices" data-sf="notices">
+          <InvitationBanner />
+          <FirstRunBanner />
+          <SignOutNotice />
+          <LocalStorageCaution />
+          <MovedLineNotice />
+          {pathname === '/' && <CandidatesLine />}
+          <AiTeardownBanner />
+        </div>
+        <main id="main" className={mainClass(pathname)} data-sf="main">
+          {status === 'restoring' && restoreTimedOut ? <RestoreTimeoutBody /> : <Outlet />}
+        </main>
+        {!framePlace(pathname).canvas && <AppFooter />}
+        <AppSettingsModal open={showSettings} onClose={() => setShowSettings(false)} />
+        <AccountDialog />
+        <UploadDialog />
+        <AppAnnouncer />
       </div>
-      <main id="main" className={mainClass(pathname)} data-sf="main">
-        {status === 'restoring' && restoreTimedOut ? <RestoreTimeoutBody /> : <Outlet />}
-      </main>
-      {!framePlace(pathname).canvas && <AppFooter />}
-      <AppSettingsModal open={showSettings} onClose={() => setShowSettings(false)} />
-      <AccountDialog />
-      <UploadDialog />
-      <AppAnnouncer />
-    </div>
+    </ConnectAiNavProvider>
   );
 }

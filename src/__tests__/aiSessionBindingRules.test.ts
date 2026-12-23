@@ -18,7 +18,7 @@ import {
 const NOW = new Date('2026-11-14T12:00:00Z');
 const view = (o: Partial<SessionDocView> = {}): SessionDocView => ({
   exists: true, createdAt: null, expiresAt: new Date(NOW.getTime() + 1000), openProductId: 'A', lastSeq: 0,
-  browserConnectedAt: null, consentRead: false, ...o,
+  browserConnectedAt: null, consentRead: false, tokenHash: null, ...o,
 });
 
 describe('R-2 canResumeSession', () => {
