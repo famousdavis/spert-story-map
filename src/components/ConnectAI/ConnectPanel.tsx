@@ -34,9 +34,10 @@ function AiStatus({ aiConnected, codeUse }: Pick<AiSessionState, 'aiConnected' |
         <span className={`w-2 h-2 rounded-full ${aiConnected ? 'bg-blue-500 animate-pulse' : 'bg-gray-300 dark:bg-gray-600'}`} />
         <span className="text-gray-600 dark:text-gray-300">{aiConnected ? 'AI connected' : 'Waiting for AI…'}</span>
       </div>
-      {/* Always here, so a screen reader hears the line when it appears. */}
-      <div role="status">
-        {codeUse && <p className="mt-2 text-gray-600 dark:text-gray-300">{codeUsedLine(codeUse.at)}</p>}
+      {/* Always here, so a screen reader hears the line when it appears, and always as high as the line's gap and two lines
+          (48 px), so nothing in the panel moves. */}
+      <div role="status" className="min-h-12 pt-2">
+        {codeUse && <p className="text-gray-600 dark:text-gray-300">{codeUsedLine(codeUse.at)}</p>}
       </div>
     </div>
   );

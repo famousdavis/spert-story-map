@@ -50,6 +50,19 @@ describe('the line that says the code was used', () => {
     expect(status.previousElementSibling?.textContent).toBe('AI connected');
   });
 
+  it('its space, two lines and the gap above them, is kept with and without it, so nothing in the panel moves', async () => {
+    const r = render(panel());
+    await settle();
+    const status = screen.getByRole('status');
+    // 48 px in all: an 8 px gap inside it and two lines of 20 px. jsdom has no layout, so the classes are what is held.
+    for (const codeUse of [null, { at: null }, { at: new Date() }, { at: new Date(Date.now() - 86_400_000) }]) {
+      r.rerender(panel({ codeUse }));
+      expect(status.className.split(/\s+/)).toEqual(['min-h-12', 'pt-2']);
+      expect(status.children).toHaveLength(codeUse ? 1 : 0);
+      if (codeUse) expect(status.firstElementChild?.className, 'no margin of its own').not.toMatch(/(^| )-?m[tby]?-/);
+    }
+  });
+
   it('with a time, names it; yesterday\'s names the day', async () => {
     const now = new Date();
     const r = render(panel({ codeUse: { at: now } }));
