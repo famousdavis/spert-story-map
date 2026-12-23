@@ -110,7 +110,7 @@ export default function AboutView() {
                   <p className="sf-guide-text">{g.text}</p>
                 </div>
                 <a className="sf-guide-open" href={g.file} target="_blank" rel="noopener noreferrer">
-                  Open PDF<span aria-hidden="true"> ↗</span><span className="sf-sr">: {g.title} (opens in a new tab)</span>
+                  Open PDF<span aria-hidden="true"> ↗</span><span className="sf-sr"> ({g.title}, opens in a new tab)</span>
                 </a>
               </li>
             ))}

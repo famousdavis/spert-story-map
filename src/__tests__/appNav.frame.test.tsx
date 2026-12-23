@@ -107,6 +107,13 @@ describe('the navigation row (contract §3 and §2, 2026-11-26)', () => {
     expect(help.getAttribute('target')).toBe('_blank');
   });
 
+  it('is the tight row on every screen, so nothing shifts when a product opens (v0.63.0)', () => {
+    for (const path of ['/', '/about', '/changelog', '/product/p1/structure', '/product/p1/storymap', '/nope']) {
+      expect(renderAt(path).nav.className.split(/\s+/), path).toContain('sf-nav--tight');
+      cleanup();
+    }
+  });
+
   it('sticks inside a product only (X3)', () => {
     for (const [path, sticky] of [['/', false], ['/about', false], ['/changelog', false], ['/product/p1/structure', true], ['/product/p1/storymap', true], ['/nope', false]] as const) {
       const { nav } = renderAt(path);

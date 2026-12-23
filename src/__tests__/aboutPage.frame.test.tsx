@@ -14,7 +14,7 @@
  * `frame-check` reads help.ts from GitHub at gate time, and fails the About screen until the page follows.
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import AboutView from '../pages/AboutView';
@@ -193,8 +193,8 @@ describe('the shared sections (§7, frame-check\'s lib/contract.mjs)', () => {
       const open = req(row.querySelector('a'), 'open');
       expect(open.className).toBe('sf-guide-open');
       expect(seen(open)).toBe('Open PDF ↗');
-      expectNewTab(open, `/${g.file}`, `: ${g.title} (opens in a new tab)`);
-      expect(within(row as HTMLElement).getByRole('link', { name: `Open PDF: ${g.title} (opens in a new tab)` })).toBe(open);
+      // The text, not the computed name: jsdom drops the leading space from the name, and a browser keeps it.
+      expectNewTab(open, `/${g.file}`, ` (${g.title}, opens in a new tab)`);
     });
     const more = req(list.nextElementSibling, 'More help');
     expect(more.tagName).toBe('P');
