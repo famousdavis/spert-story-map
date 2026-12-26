@@ -28,6 +28,12 @@ those releases always holds it, so T12 adds it to those fixtures (`seedPostV033(
 treats the store as pre-v0.33.0 and rewrites `rp:local:products_index` from the absent legacy index. F9 (v0.32.1) is
 loaded without it, so the migration runs, as it would.
 
+**The Terms version was edited after the capture (v0.63.1).** Every capture made at `10-26-2026` means "has accepted the
+current Terms", so when TOS_VERSION moved, its literal strings moved with it, to `12-31-2026`: F2, F3 (the browser and
+`users/uid-U`), F4, F5, F7, F8, F11, F12 (the browser and `users/uid-U`), F13, F13b and F13c. Nothing else in them was
+touched. F9 (`04-05-2026`) and F11b (`10-05-2026`) mean "an old version" and keep what their releases stored. Do the same
+at the next edition.
+
 ## Fixtures
 
 | Fixture | Release | Commit | Script | Planted (and why) |

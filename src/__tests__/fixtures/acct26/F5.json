@@ -14,7 +14,7 @@
     "spert-theme": "dark",
     "spert_firstRun_seen": "true",
     "spert_map_hint_dismissed": "1",
-    "spert_tos_accepted_version": "10-26-2026"
+    "spert_tos_accepted_version": "12-31-2026"
   },
   "sessionStorage": {},
   "notes": "UI keys signed out; then cacheTosAcceptance and the release's own StorageProvider mounted with useAuth mocked to uid-U: v0.56.0 binds ONE namespace (products, index, preferences) to the uid. switchMode('local'); two products through the provider's local driver -> rp:uid-U:product_*, rp:uid-U:products_index; settings through its writePreferences -> rp:uid-U:preferences (order, colour, archive, attribution, caution). No rp:local:* at all: this person never used the app signed out. Never folded (v0.56.0 has no fold). Clock 2026-11-10; uuids prefix f5000000."

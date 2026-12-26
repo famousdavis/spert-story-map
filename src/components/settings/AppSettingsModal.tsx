@@ -79,7 +79,7 @@ export default function AppSettingsModal({ open, onClose }: AppSettingsModalProp
               type="text"
               value={prefs.exportId || ''}
               onChange={e => updatePref('exportId', e.target.value)}
-              placeholder="e.g., student ID, email, or team name"
+              placeholder="e.g., team name"
               className="w-full border border-gray-300 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-300 dark:focus:ring-blue-500 focus:border-blue-400 dark:focus:border-blue-500 outline-none"
             />
           </Field>

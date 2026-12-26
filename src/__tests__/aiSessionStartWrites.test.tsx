@@ -51,7 +51,7 @@ describe('the writes', () => {
     expect(exp - Date.now()).toBeLessThanOrEqual(7 * DAY);
     expect(segs[1]).toBe(sid(t));
     expect(localStorage.getItem(SEQ + segs[1])).toBe('0');
-    expect(consent()).toMatchObject({ version: 1, write: true, read: false });
+    expect(consent()).toMatchObject({ version: 2, write: true, read: false });
   });
 
   it('a resume writes exactly the five keys and records the new consent', async () => {

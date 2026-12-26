@@ -439,13 +439,49 @@ describe('W7 a session from v0.55.10 (legacy)', () => {
     localStorage.setItem('spert_ai_session_id', legacy);
     localStorage.setItem(AI_CONSENT_KEY, JSON.stringify({ version: 1, date: '', write: true, read: false }));
     server.aiWrite(legacy, 'create_theme', THEME);    // waiting in the legacy session
+    // Its consent is of version 1 (an old version, as v0.55.10 stored it), so the consent dialog opens first (v0.63.1).
     const t = renderTab('/product/A/structure');
     await screen.findByTestId('page-tab1');
-    await pressConnect(t.container);
+    await connectFirstTime(t.container);
     expect(panelText()).toContain('Your earlier Connect AI session can’t be continued here, so this is a new session. Give your AI the new code. Changes your AI sent in that session were not applied.');
     expect(server.teardownCalls).toEqual([legacy]);
     expect(localStorage.getItem('spert_ai_session_id')).toBeNull();
     expect(screen.getByTestId('page-tab1').textContent).toBe('Alpha: no themes');
+  });
+});
+
+describe('W7b the consent version moved from 1 to 2 (v0.63.1)', () => {
+  const consentDialog = () => [...document.querySelectorAll('h2')].find(e => e.textContent === 'Connect an AI assistant') ?? null;
+  async function pressWithConsent(version: number) {
+    const own = '33333333-3333-3333-3333-333333333333';
+    seedProducts(['A', 'Alpha']);
+    server.seed(own, { openProductId: 'A' });
+    localStorage.setItem(REC + 'A', JSON.stringify({ sessionId: own, productName: 'Alpha', startedAt: 5 }));
+    localStorage.setItem(AI_CONSENT_KEY, JSON.stringify({ version, date: '', write: true, read: false }));
+    const t = renderTab('/product/A/structure');
+    await screen.findByTestId('page-tab1');
+    await settle(1);
+    fireEvent.click(withinButton(t.container, 'Connect AI'));
+  }
+  const storedVersion = () => (JSON.parse(localStorage.getItem(AI_CONSENT_KEY) ?? 'null') as { version?: number } | null)?.version;
+
+  it('consent given under version 1 no longer counts: the dialog, with its Terms line, opens; Connect stores version 2', async () => {
+    await pressWithConsent(1);
+    await waitFor(() => expect(consentDialog()).not.toBeNull(), WAIT);
+    await settle(2);
+    expect(document.body.textContent).toContain('By pressing Connect, you agree to the Terms of Service');
+    expect(panelEl()).toBeNull();
+    expect(pairing.calls).toEqual([]);
+    expect(storedVersion()).toBe(1); // nothing agreed to yet
+    fireEvent.click(withinButton(document.body, 'Connect'));
+    await panelOpens();
+    expect(storedVersion()).toBe(2);
+  });
+
+  it('control: consent given under version 2 is not asked for again', async () => {
+    await pressWithConsent(2);
+    await panelOpens();
+    expect(consentDialog()).toBeNull();
   });
 });
 
@@ -475,7 +511,7 @@ describe('W8b uploading to cloud storage gives the product a new id (same name)'
     seedProducts(['A2', 'Alpha']);
     server.seed(old, { openProductId: 'A', lastSeq: 0 });
     localStorage.setItem(REC + 'A', JSON.stringify({ sessionId: old, productName: 'Alpha', startedAt: 5 }));
-    localStorage.setItem(AI_CONSENT_KEY, JSON.stringify({ version: 1, date: '', write: true, read: false }));
+    localStorage.setItem(AI_CONSENT_KEY, JSON.stringify({ version: 2, date: '', write: true, read: false }));
     server.aiWrite(old, 'create_theme', THEME);
     const t = renderTab('/product/A2/structure');
     await screen.findByTestId('page-tab1');

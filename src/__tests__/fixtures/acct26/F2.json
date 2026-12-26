@@ -15,7 +15,7 @@
     "spert-theme": "dark",
     "spert_firstRun_seen": "true",
     "spert_map_hint_dismissed": "1",
-    "spert_tos_accepted_version": "10-26-2026"
+    "spert_tos_accepted_version": "12-31-2026"
   },
   "sessionStorage": {},
   "notes": "Phase 1 signed out (as F1: product Browser Alpha, rp:local:preferences). Phase 2: cacheTosAcceptance (the Terms gate caches before the popup), then the release's own StorageProvider mounted with useAuth mocked to uid-U: its effect bound the preferences namespace to uid-U and ran the (empty) fold; switchMode('local') wrote spert-storage-mode; product Signed-in Beta created through the provider's local driver (lands in rp:local since v0.56.1); U's settings through that driver's writePreferences -> rp:uid-U:preferences. Firebase not configured in the export, so no auth SDK keys exist (the real browser also holds Firebase Auth's own IndexedDB; not part of this fixture). Clock fixed; uuids prefix f2000000."

@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import Modal from '../ui/Modal';
 import { AI_PRIVACY_URL } from '../../lib/aiConstants';
+import { TOS_URL } from '../../lib/tosConstants';
 
 interface ConsentModalProps {
   open: boolean;
@@ -69,6 +70,18 @@ export default function ConsentModal({
           </label>
         </div>
         {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
+        {/* ⚠️ The words are William's, and AI_CONSENT_VERSION moved with them. The arrow is on the line of the last word.
+            The space before the hidden words is inside their span: outside, it would show before the full stop. */}
+        <p>
+          By pressing Connect, you agree to the{' '}
+          <a
+            href={TOS_URL} target="_blank" rel="noopener noreferrer"
+            className="text-blue-600 hover:underline dark:text-blue-400"
+          >
+            Terms of <span className="whitespace-nowrap">Service<span aria-hidden="true"> ↗</span></span>
+            <span className="sr-only">{' '}(opens in a new tab)</span>
+          </a>.
+        </p>
         <div className="flex items-center justify-between pt-2">
           <a
             href={AI_PRIVACY_URL} target="_blank" rel="noopener noreferrer"

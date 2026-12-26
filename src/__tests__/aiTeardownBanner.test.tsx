@@ -53,9 +53,11 @@ describe('AiTeardownBanner', () => {
     expect(screen.getByText(/could not reach the server to end your Connect AI session/i)).toBeInTheDocument();
     expect(screen.getByText(/read and change your last-open product/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
-    // Accurate guidance (review 3): keeps trying + 7-day fallback...
+    // Accurate guidance (review 3): keeps trying, and both of the server's limits (v0.63.1, William's words)...
     expect(screen.getByText(/keeps trying whenever you are online/i)).toBeInTheDocument();
-    expect(screen.getByText(/ends on its own within 7 days/i)).toBeInTheDocument();
+    const guidance = screen.getByText(/keeps trying whenever you are online/i).textContent ?? '';
+    expect(guidance.slice(guidance.indexOf('Otherwise'))).toBe(
+      'Otherwise the session ends on its own: seven days after it was last used, and 30 days after you connected at the latest.');
     // ...and NOT the false "reconnect then Disconnect ends it at once" claim —
     // reconnecting mints a NEW session id, so Disconnect ends that, not this one.
     expect(screen.queryByText(/reconnect/i)).not.toBeInTheDocument();

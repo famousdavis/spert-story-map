@@ -14,7 +14,7 @@
     "spert_ai_session:fc000000-0000-4000-8000-000000000011": "{\"sessionId\":\"synthetic-session-account-1\",\"productName\":\"Account Beta\",\"startedAt\":1795252200000}",
     "spert_firstRun_seen": "true",
     "spert_map_hint_dismissed": "1",
-    "spert_tos_accepted_version": "10-26-2026"
+    "spert_tos_accepted_version": "12-31-2026"
   },
   "sessionStorage": {
     "collapsed-releases:fc000000-0000-4000-8000-000000000001": "[\"fc000000-0000-4000-8000-000000000006\"]",
@@ -143,8 +143,8 @@
     },
     "users/uid-U": {
       "acceptedAt": "<serverTimestamp>",
-      "tosVersion": "10-26-2026",
-      "privacyPolicyVersion": "10-26-2026",
+      "tosVersion": "12-31-2026",
+      "privacyPolicyVersion": "12-31-2026",
       "authProvider": "google.com",
       "appId": "spert-story-map"
     }

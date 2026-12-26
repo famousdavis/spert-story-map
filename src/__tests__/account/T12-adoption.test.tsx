@@ -125,7 +125,7 @@ describe('T12: the boot phase', () => {
     sessionHeldBy(h, U);
     await loadPage(h);
     expect(chipName()).toBe('Signed in as Rem. Open account.');
-    expect(h.fs.docs.get(`users/${U.uid}`)?.tosVersion).toBe('10-26-2026');
+    expect(h.fs.docs.get(`users/${U.uid}`)?.tosVersion).toBe('12-31-2026');
     expect(localStorage.getItem(TOS_PENDING_KEY)).toBeNull();
     expect(localStorage.getItem(MODE_KEY)).toBe('cloud'); // R6
   });
