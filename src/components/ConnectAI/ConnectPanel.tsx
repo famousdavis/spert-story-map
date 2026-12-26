@@ -177,7 +177,7 @@ export default function ConnectPanel({
           </div>
 
           <p className="text-gray-600 dark:text-gray-300">
-            Paste this into your AI chatbot. It will ask you what to build before doing anything.
+            Paste this into your AI chatbot. It should ask you what to build.
           </p>
 
           <p className="text-xs text-amber-700 dark:text-amber-400">

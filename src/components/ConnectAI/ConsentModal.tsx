@@ -35,8 +35,7 @@ export default function ConsentModal({
       <div className="space-y-4 text-sm text-gray-700 dark:text-gray-300">
         <p>
           Connecting lets your AI chatbot build a story map in this product. You stay
-          in control: the AI asks what to build before doing anything, and you choose
-          what it can access.
+          in control: you choose what it can access, and you can disconnect at any time.
         </p>
         <div className="space-y-3">
           <label htmlFor="ai-consent-write" className="flex items-start gap-3">

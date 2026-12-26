@@ -21,6 +21,22 @@ const SENTENCE = 'By pressing Connect, you agree to the Terms of Service ↗ (op
 const termsLink = () => screen.getByRole('link', { name: /^Terms of Service/ });
 const termsLine = () => req(termsLink().closest('p'), 'the Terms line');
 
+describe('the Connect AI consent dialog, whole', () => {
+  it('says exactly these words, in this order', () => {
+    open();
+    const terms = termsLine();
+    const body = req(terms.parentElement, 'the dialog body');
+    expect(screen.getByRole('heading', { name: 'Connect an AI assistant' })).toBeTruthy();
+    expect([...body.children].map(e => e.textContent)).toEqual([
+      'Connecting lets your AI chatbot build a story map in this product. You stay in control: you choose what it can access, and you can disconnect at any time.',
+      'Write Mode (required)The AI can create themes, backbones, and rib items in this product.'
+        + 'Read Mode (optional)Let the AI read your current story map so it can suggest changes in context.',
+      SENTENCE,
+      'AI privacy noticeCancelConnect',
+    ]);
+  });
+});
+
 describe('the Connect AI consent dialog names the Terms of Service', () => {
   it('says "By pressing Connect, you agree to the Terms of Service.", directly above the bottom row', () => {
     open();
