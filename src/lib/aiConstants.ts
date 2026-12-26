@@ -4,7 +4,9 @@
 
 export const AI_PRIVACY_URL = 'https://spertsuite.com/ai-privacy';
 export const AI_CONSENT_NOTICE_URL = 'https://spertsuite.com/ai-consent-notice';
-export const AI_CONSENT_VERSION = 1;
+// 2 since v0.63.1: the consent dialog now says "By pressing Connect, you agree to the Terms of Service.", so a consent
+// stored under version 1 agreed to less. It no longer counts, and the next press of Connect AI opens the dialog again.
+export const AI_CONSENT_VERSION = 2;
 export const AI_SESSION_ID_KEY = 'spert_ai_session_id';
 export const AI_CONSENT_KEY = 'spert_ai_consent';
 export const AI_LAST_SEQ_PREFIX = 'spert_ai_last_seq:';

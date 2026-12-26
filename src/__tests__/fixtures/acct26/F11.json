@@ -11,7 +11,7 @@
     "spert-theme": "dark",
     "spert_firstRun_seen": "true",
     "spert_map_hint_dismissed": "1",
-    "spert_tos_accepted_version": "10-26-2026"
+    "spert_tos_accepted_version": "12-31-2026"
   },
   "sessionStorage": {},
   "notes": "Signed out, one product (as F1, no settings). The release's useSignInWithTosGate: signIn('google') opened the Terms dialog, onTosAccepted cached the acceptance (cacheTosAcceptance runs BEFORE the popup) and the popup rejected with auth/popup-blocked; nothing clears the cached acceptance. No session. spert-storage-mode is ABSENT (effective mode local): the app writes that key only on a mode switch or a sign-out, and this person never did either; add 'local' in the test if the variant with the key is wanted. uuids prefix fb000000."
