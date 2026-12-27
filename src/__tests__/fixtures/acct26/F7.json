@@ -19,7 +19,7 @@
     "spert-theme": "dark",
     "spert_firstRun_seen": "true",
     "spert_map_hint_dismissed": "1",
-    "spert_tos_accepted_version": "10-26-2026"
+    "spert_tos_accepted_version": "12-31-2026"
   },
   "sessionStorage": {},
   "notes": "Seeded with F5.json (v0.56.0 a687368's own output: rp:uid-U:* signed-in Local store, two listed products, settings). Planted rp:uid-U:product_x = invalid JSON. Then v0.61.0's own foldLocalStore('uid-U') (jsdom has no navigator.locks, so the fold's 30 s fallback lock was taken and released). A setItem spy made the store \"full\" from the fold's first write of the second listed product (f5000000-0000-4000-8000-000000000003) onwards. Outcome {\"moved\":1,\"copies\":0,\"unreadable\":1,\"stopped\":true}: the unreadable key was set aside to rp:uid-U:unreadable_product_x (it was unlisted, so the index kept its two entries); the first listed product moved to rp:local and its rp:uid-U entry dropped; the second stays in rp:uid-U (S-e). rp:uid-U:preferences untouched (no copies). The fallback lock key was removed (removeItem is not affected by the spy). Clock 2026-11-22."

@@ -34,7 +34,7 @@ describe('the failure paths', () => {
     server.failUpdate = 'unavailable';
     const t = openTab(store, 'A');
     expect(await start(t, false)).toBe(false);
-    expect(consent()).toMatchObject({ version: 1, write: true, read: true });
+    expect(consent()).toMatchObject({ version: 2, write: true, read: true });
     expect(snapshotDeletes(s)).toBe(1);
     expect(errorMessages()).toEqual(['[AI] Consent downgrade write failed; aborting resume:']);
     expect(t.result.current.ai.sessionState.sessionActive).toBe(false);
@@ -60,7 +60,7 @@ describe('the failure paths', () => {
     server.failUpdate = 'unavailable';
     const t = openTab(store, 'A');
     expect(await start(t, false)).toBe(true);
-    expect(consent()).toMatchObject({ version: 1, write: true, read: false });
+    expect(consent()).toMatchObject({ version: 2, write: true, read: false });
   });
 
   it('a failed read of the open product\'s own session is logged and stops; record, cursor and doc stay; nothing is written', async () => {

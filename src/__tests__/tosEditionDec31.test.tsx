@@ -4,10 +4,10 @@
 
 // @vitest-environment jsdom
 //
-// The October 26, 2026 editions of the Terms of Service and Privacy Policy.
-// A returning user whose acceptance names the October 5 editions ('10-05-2026')
+// The December 31, 2026 editions of the Terms of Service and Privacy Policy.
+// A returning user whose acceptance names the October 26 editions ('10-26-2026', the old version)
 // must be signed out, so the next sign-in asks them to accept again; a user whose
-// acceptance names the October 26 editions ('10-26-2026') must be let through.
+// acceptance names the December 31 editions ('12-31-2026', the current version) must be let through.
 // These run the real AuthProvider and tosHelpers; only the Firebase edges and the
 // account's shared sign-out steps are replaced. Since v0.62.0 (ACCOUNT-CONTRACT §9.1)
 // a current stored acceptance passes without a read, and the record is written after
@@ -79,8 +79,8 @@ import { AuthProvider, useAuth } from '../lib/AuthProvider';
 import { cacheTosAcceptance } from '../lib/tosHelpers';
 import { TOS_ACCEPTED_VERSION_KEY } from '../lib/tosConstants';
 
-const OCTOBER_5 = '10-05-2026';
 const OCTOBER_26 = '10-26-2026';
+const DECEMBER_31 = '12-31-2026';
 
 const user = {
   uid: 'terms-uid',
@@ -115,10 +115,10 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe('Terms and Privacy Policy 1.4 (October 26, 2026): who is asked to accept again', () => {
-  it('a user whose cached acceptance and record name the October 5 editions is signed out, to accept again', async () => {
-    localStorage.setItem(TOS_ACCEPTED_VERSION_KEY, OCTOBER_5);
-    hoisted.onRecord = OCTOBER_5;
+describe('Terms and Privacy Policy, December 31, 2026: who is asked to accept again', () => {
+  it('a user whose cached acceptance and record name the October 26 editions is signed out, to accept again', async () => {
+    localStorage.setItem(TOS_ACCEPTED_VERSION_KEY, OCTOBER_26);
+    hoisted.onRecord = OCTOBER_26;
 
     const auth = await signIn();
 
@@ -129,8 +129,8 @@ describe('Terms and Privacy Policy 1.4 (October 26, 2026): who is asked to accep
     expect(auth.current.notice?.kind).toBe('terms');
   });
 
-  it('a user with no cached acceptance whose record names the October 5 editions is signed out, to accept again', async () => {
-    hoisted.onRecord = OCTOBER_5;
+  it('a user with no cached acceptance whose record names the October 26 editions is signed out, to accept again', async () => {
+    hoisted.onRecord = OCTOBER_26;
 
     const auth = await signIn();
 
@@ -138,9 +138,9 @@ describe('Terms and Privacy Policy 1.4 (October 26, 2026): who is asked to accep
     expect(auth.current.user).toBeNull();
   });
 
-  it('a user whose cached acceptance and record name the October 26 editions is let through, with nothing rewritten', async () => {
-    localStorage.setItem(TOS_ACCEPTED_VERSION_KEY, OCTOBER_26);
-    hoisted.onRecord = OCTOBER_26;
+  it('a user whose cached acceptance and record name the December 31 editions is let through, with nothing rewritten', async () => {
+    localStorage.setItem(TOS_ACCEPTED_VERSION_KEY, DECEMBER_31);
+    hoisted.onRecord = DECEMBER_31;
 
     const auth = await signIn();
 
@@ -149,19 +149,19 @@ describe('Terms and Privacy Policy 1.4 (October 26, 2026): who is asked to accep
     expect(termsWrites()).toHaveLength(0);
   });
 
-  it('a user with no cached acceptance whose record names the October 26 editions is let through, and cached', async () => {
-    hoisted.onRecord = OCTOBER_26;
+  it('a user with no cached acceptance whose record names the December 31 editions is let through, and cached', async () => {
+    hoisted.onRecord = DECEMBER_31;
 
     const auth = await signIn();
 
     expect(hoisted.signOutCleanupMock).not.toHaveBeenCalled();
     expect(auth.current.user?.uid).toBe(user.uid);
-    expect(localStorage.getItem(TOS_ACCEPTED_VERSION_KEY)).toBe(OCTOBER_26);
+    expect(localStorage.getItem(TOS_ACCEPTED_VERSION_KEY)).toBe(DECEMBER_31);
   });
 
-  it('accepting over an October 5 record records the October 26 Terms and Privacy Policy (an interactive sign-in)', async () => {
+  it('accepting over an October 26 record records the December 31 Terms and Privacy Policy (an interactive sign-in)', async () => {
     cacheTosAcceptance(); // what the Terms dialog does before the popup
-    hoisted.onRecord = OCTOBER_5;
+    hoisted.onRecord = OCTOBER_26;
 
     const wrapper = ({ children }: { children: ReactNode }) => <AuthProvider>{children}</AuthProvider>;
     const auth = renderHook(() => useAuth(), { wrapper }).result;
@@ -171,6 +171,6 @@ describe('Terms and Privacy Policy 1.4 (October 26, 2026): who is asked to accep
     expect(hoisted.signOutCleanupMock).not.toHaveBeenCalled();
     expect(auth.current.user?.uid).toBe(user.uid);
     expect(termsWrites()).toHaveLength(1);
-    expect(termsWrites()[0]?.[1]).toMatchObject({ tosVersion: OCTOBER_26, privacyPolicyVersion: OCTOBER_26 });
+    expect(termsWrites()[0]?.[1]).toMatchObject({ tosVersion: DECEMBER_31, privacyPolicyVersion: DECEMBER_31 });
   });
 });

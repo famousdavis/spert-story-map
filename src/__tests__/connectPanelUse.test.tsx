@@ -107,6 +107,15 @@ describe('the buttons', () => {
   });
 });
 
+describe('the line above the pairing prompt', () => {
+  it('says what the AI should do, and promises nothing for it', async () => {
+    render(panel());
+    await settle();
+    const line = screen.getByText(/^Paste this into your AI chatbot\./);
+    expect(line.textContent).toBe('Paste this into your AI chatbot. It should ask you what to build.');
+  });
+});
+
 describe('the setup link', () => {
   const states: Array<[string, () => Promise<{ code: string }>, string]> = [
     ['with a code', () => Promise.resolve({ code: 'WORD-0384216791' }), 'Valid 15 min · refreshes automatically'],

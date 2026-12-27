@@ -368,6 +368,7 @@ describe('R-2/R-3/R-4 when Connect AI starts a session in B', () => {
   it('a legacy session is never resumed, even on its own product; stale, it is ended with the neutral line', async () => {
     server.seed('sL', { openProductId: 'A' });
     localStorage.setItem(LEGACY_KEY, 'sL');
+    // Version 1 is an old version: what v0.55.10 stored. The hook does not read it (ProductLayout does).
     localStorage.setItem(AI_CONSENT_KEY, JSON.stringify({ version: 1, read: false, write: true }));
     const t = openTab(store2(), 'A');
     await press(t.result);

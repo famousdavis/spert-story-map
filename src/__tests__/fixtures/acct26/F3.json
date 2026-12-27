@@ -14,7 +14,7 @@
     "spert-theme": "dark",
     "spert_firstRun_seen": "true",
     "spert_map_hint_dismissed": "1",
-    "spert_tos_accepted_version": "10-26-2026"
+    "spert_tos_accepted_version": "12-31-2026"
   },
   "sessionStorage": {},
   "account": {
@@ -151,8 +151,8 @@
     },
     "users/uid-U": {
       "acceptedAt": "<serverTimestamp>",
-      "tosVersion": "10-26-2026",
-      "privacyPolicyVersion": "10-26-2026",
+      "tosVersion": "12-31-2026",
+      "privacyPolicyVersion": "12-31-2026",
       "authProvider": "google.com",
       "appId": "spert-story-map"
     }

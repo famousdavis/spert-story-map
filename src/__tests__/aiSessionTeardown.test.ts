@@ -75,7 +75,7 @@ afterEach(() => {
 
 function seedSession() {
   localStorage.setItem(AI_SESSION_ID_KEY, SID);
-  localStorage.setItem(AI_CONSENT_KEY, JSON.stringify({ version: 1, read: true, write: true }));
+  localStorage.setItem(AI_CONSENT_KEY, JSON.stringify({ version: 2, read: true, write: true }));
   localStorage.setItem(AI_LAST_SEQ_PREFIX + SID, '7');
 }
 
