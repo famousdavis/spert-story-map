@@ -1,5 +1,31 @@
 # Changelog
 
+## Version 0.63.2 (2026-12-27)
+
+**Nothing you do in the app changes.** This release updates dependencies: React, the chart library, the router, and tools used to build and test the app.
+
+### Security
+
+- **Distinct advisories across the whole project fall from 44 to 20, and none are added.** For the packages installed for the shipped app, they fall from 17 to 12. None of the five fixed there affected this app: the two in React Router 7.18.4 apply only to its server-rendering modes, the two in `protobufjs` are in Node-only code that the browser never loads, and the one in `es-toolkit` is in a function (`template`) that is not in the app's bundle.
+- **Fixed in the build and test tools:** `vitest`, `undici`, `zod`, `fast-uri` and `qs`.
+- **The 12 left are in code this app never runs in the browser:** Firebase's Realtime Database and Node-only network code, and parts of ExcelJS that the app does not call.
+
+### es-toolkit 1.53.1, adopted early
+
+The project adopts a dependency release only after it has been public for 60 days. `es-toolkit` 1.53.1 was published at 2026-10-30T15:12Z, so it is 58 days old here and clears that window at 2026-12-29T15:12Z, about 41 hours later. The app does not use the function its advisory covers, so the exception for urgent security fixes does not apply. It was taken early for convenience, on William's decision. Every other version in this release had cleared the window.
+
+### Changed
+
+- **Updated, all past the 60-day window:** `react` and `react-dom` 19.3.1, `recharts` 3.10.1, `react-router-dom` 7.18.5, `vitest` and `@vitest/coverage-v8` 4.1.12, `@testing-library/jest-dom` 7.0.1, `@types/node` 24.19.2.
+- Indirect packages: `es-toolkit` 1.53.1, above, and `immer` 11.2.9, `scheduler` 0.28.0, `reselect` 5.2.0, `set-cookie-parser` 2.7.3, `protobufjs` 7.6.6, `undici` 7.30.1, `zod` 4.6.7, `fast-uri` 3.1.9, `qs` 6.17.0, `chai` 6.3.0, and Vitest's own packages.
+- In the Release Breakdown chart on Insights, some bars are up to one pixel wider.
+
+### Internal
+
+- Recharts 3.10.1 moves `immer` from version 10 to 11 in the shipped code. All five charts were compared with v0.63.1 in a production build, in light and dark: apart from the bars above, every shape, colour and label is identical. The tooltips, the theme switch, and the redraw after a progress edit work as before.
+- `@testing-library/jest-dom` 7 is a major version, approved by William. The version it replaces, 6.10.0, is marked by its maintainers as a mistaken release, because it already carried version 7's breaking changes.
+- A new `overrides` entry gives `@stryker-mutator/core` version 2.3.0 of `typed-rest-client`, because 2.3.1 holds `qs` at a version with known advisories. The two releases differ only in their `package.json`. The entry can go when `@stryker-mutator/core` no longer asks for `~2.3.0`.
+
 ## Version 0.63.1 (2026-12-26)
 
 ### Changed

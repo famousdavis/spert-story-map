@@ -5,11 +5,11 @@
 | Layer | Technology | Version |
 |-------|-----------|---------|
 | Language | TypeScript | 5.x (strict mode) |
-| Framework | React | 19.2.4 |
-| Routing | React Router DOM | 7.16.0 |
+| Framework | React | 19.3.1 |
+| Routing | React Router DOM | 7.18.5 |
 | Build | Vite | 7.3.1 |
 | Styling | Tailwind CSS | 4.2.1 |
-| Charts | Recharts | 3.8.0 |
+| Charts | Recharts | 3.10.1 |
 | Persistence | Browser localStorage | — |
 
 ## Directory Structure
