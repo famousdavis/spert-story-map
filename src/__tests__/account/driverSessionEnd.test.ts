@@ -5,9 +5,9 @@
 // @vitest-environment jsdom
 
 /**
- * The account driver stops with the account session it was made in. Once that session has ended, no member of it
- * throws, sends anything or registers an unsent change, and no method of it answers. In a session that lasts, each
- * one answers as before.
+ * The account driver stops with the account session it was made in. Called after that session has ended, no member of
+ * it throws, sends or registers anything, and no method answers. A transaction already on its way, whose read is
+ * answered after the end, writes nothing. In a session that lasts, each one answers as before.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccountHoisted } from '../fakes/accountFirebase';
@@ -138,7 +138,7 @@ it('a refused call is never registered as an unsent change, whatever wrote it', 
 });
 
 describe('a call already on its way when the session ends', () => {
-  it('made or refused, it gives no answer', async () => {
+  it('made or refused, it gives no answer; one whose read was still out writes nothing', async () => {
     const d = createFirestoreDriver(A);
     const said: string[] = [];
     void d.replaceProduct(product('p1', 'Replaced')).then(() => said.push('answers'), () => said.push('refuses'));
@@ -146,8 +146,39 @@ describe('a call already on its way when the session ends', () => {
     endSession();
     await later(20);
     expect(said).toEqual([]);
-    expect(h.fs.docs.get(`${PROJECTS}/p1`)?.name).toBe('Replaced'); // it was sent before the end
+    expect(h.fs.docs.get(`${PROJECTS}/p1`)?.name).toBe('One');
+    expect(h.fs.writeLog).toEqual([]);
   });
+
+  /** The four that read and then write, each with the change it makes. */
+  const readThenWrite: Record<string, { call: (d: ReturnType<typeof createFirestoreDriver>) => Promise<unknown>; makes: string }> = {
+    replaceProduct: { call: d => d.replaceProduct(product('p1', 'Replaced')), makes: 'p1' },
+    removeCollaborator: { call: d => d.removeCollaborator('p1', 'uid-D'), makes: 'p1' },
+    changeCollaboratorRole: { call: d => d.changeCollaboratorRole('p1', 'uid-B', 'viewer'), makes: 'p1' },
+    leaveProduct: { call: d => d.leaveProduct('shared'), makes: 'shared' },
+  };
+  for (const [name, { call, makes }] of Object.entries(readThenWrite)) {
+    for (const again of [false, true]) {
+      for (const how of ['the end', 'the end and another sign-in', 'control: no end'] as const) {
+        it(`${name}, its ${again ? 'second read, after a conflict,' : 'read'} answered after ${how}`, async () => {
+          const d = createFirestoreDriver(A);
+          s.conflict = again;
+          s.holdRead = again ? 2 : 1;
+          const said: string[] = [];
+          void call(d).then(() => said.push('answers'), () => said.push('refuses'));
+          await later(5);
+          expect(h.fs.writeLog).toEqual([]);
+          const lasts = how.startsWith('control');
+          if (!lasts) endSession();
+          if (how.endsWith('sign-in')) h.fs.setAuth('uid-B');
+          s.read();
+          await later(20);
+          expect(h.fs.writeLog.map(w => `${w.path} as ${w.uid}: ${w.outcome}`)).toEqual(lasts ? [`${PROJECTS}/${makes} as ${A}: ok`] : []);
+          expect(said).toEqual(lasts ? ['answers'] : []);
+        });
+      }
+    }
+  }
 
   const entry = { t: 1_763_700_000, op: 'update', entity: 'product', seq: 'n1' };
   const save = () => createFirestoreDriver(A).saveProductImmediate(product('p1', 'Saved', { _changeLog: [entry] }));

@@ -129,6 +129,27 @@ describe('an action whose answer comes after the session ended is followed by no
     free();
   });
 
+  for (const [who, next] of [['Ben', BEN], ['nobody', null]] as const) {
+    it(`an import that replaces, its read answered while the Connect AI session is being ended (${who} signed in)`, async () => {
+      await setUp(h);
+      const finish = slowConnectAiEnd(h);
+      await chooseFile(importFile([['two', 'Cy two', { description: 'from the file' }]]));
+      await chooseReplace();
+      const from = h.fs.writeLog.length;
+      s.holdRead = 1;
+      await press('Confirm Import');
+      await wait(20);
+      await act(async () => { emitAuth(h, next); });
+      await wait(20);
+      s.read();
+      await wait(40);
+      await finish();
+      expect(chipName()).toBe(next ? asBen : 'Sign in');
+      expect(writesSince(h, from)).toEqual([]);
+      expect(h.fs.docs.get(`${PROJECTS}/two`)?.description).toBe('');
+    });
+  }
+
   it('an import of two that replace: once the first has no answer, the second is never sent', async () => {
     const page = await setUp(h);
     await chooseFile(importFile([['shared', 'Ben shared', { description: 'file 1' }], ['two', 'Cy two', { description: 'file 2' }]]));

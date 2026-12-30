@@ -20,7 +20,7 @@ import {
   deleteField, runTransaction, arrayUnion,
 } from 'firebase/firestore';
 import { getDb } from './firebase';
-import type { Firestore } from 'firebase/firestore';
+import type { DocumentReference, Firestore, Transaction } from 'firebase/firestore';
 import { migrateToV2 } from './storage';
 import { sanitizeForFirestore } from './firestoreUtils';
 import { stripTransient } from './productStrip';
@@ -119,18 +119,28 @@ const RULES_NO_SAVE_CLEARS = new Set(['product.createdAt', '_changeLog']);
 
 /**
  * The account driver of `uid`, for the account session numbered `session` (the current one unless given). It stops
- * when that session ends: from then on it sends nothing, registers no write, and its answers are not given
- * (`stopWithSession`). A new session gets a new driver.
+ * when that session ends: from then on it starts no write, makes no second step of one, and gives no answers
+ * (`stopWithSession`). What was already handed to Firestore can still be made. A new session gets a new driver.
  */
 export function createFirestoreDriver(uid: string, session: number = sessionGeneration()): StorageDriver {
   const ended = () => sessionGeneration() !== session;
   /**
    * The current instance, for a driver whose session lasts. ⚠️ Every Firestore call and every timer of this driver takes
-   * its instance here, before it registers a write, so none is sent or registered after the end.
+   * its instance here, before it registers a write. A transaction compares again after its read (`readInSession`).
    */
   function requireDb(): Firestore {
     if (ended()) throw new Error('This account session has ended.');
     return currentInstance();
+  }
+  /**
+   * A transaction's read. ⚠️ Every callback reads through this, never through `tx.get`: the session can end while the
+   * read is out, and then nothing is written. Firestore runs a callback again after a conflict, so the compare belongs
+   * to each read. A plain Error, which Firestore does not try again.
+   */
+  async function readInSession(tx: Transaction, ref: DocumentReference) {
+    const snap = await tx.get(ref);
+    if (ended()) throw new Error('This account session has ended.');
+    return snap;
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- subscribers may receive heterogeneous error shapes
   const saveErrorSubs = new Set<(error: any) => void>();
@@ -562,7 +572,7 @@ export function createFirestoreDriver(uid: string, session: number = sessionGene
       const { id: _id, ...rest } = product;
       const data = sanitizeForFirestore(rest);
       await trackWrite({ kind: 'product', productId: product.id, payload: product }, runTransaction(requireDb(), async (tx) => {
-        const snap = await tx.get(ref);
+        const snap = await readInSession(tx, ref);
         const existing = snap.exists() ? snap.data() : {};
         tx.set(ref, {
           ...data,
@@ -908,7 +918,7 @@ export function createFirestoreDriver(uid: string, session: number = sessionGene
       try {
         const ref = doc(requireDb(), PROJECTS_COL, productId);
         await trackWrite({ kind: 'member', productId }, runTransaction(requireDb(), async (tx) => {
-          const snap = await tx.get(ref);
+          const snap = await readInSession(tx, ref);
           if (!snap.exists()) {
             throw new Error('Product not found.');
           }
@@ -945,7 +955,7 @@ export function createFirestoreDriver(uid: string, session: number = sessionGene
       try {
         const ref = doc(requireDb(), PROJECTS_COL, productId);
         return await trackWrite({ kind: 'member', productId }, runTransaction(requireDb(), async (tx) => {
-          const snap = await tx.get(ref);
+          const snap = await readInSession(tx, ref);
           if (!snap.exists()) throw new CollaboratorRefusal(PRODUCT_NOT_FOUND);
           const data = snap.data();
           const fresh = { ...((data.members as Record<string, string> | undefined) ?? {}) };
@@ -981,7 +991,7 @@ export function createFirestoreDriver(uid: string, session: number = sessionGene
       try {
         const ref = doc(requireDb(), PROJECTS_COL, productId);
         await trackWrite({ kind: 'member', productId }, runTransaction(requireDb(), async (tx) => {
-          const snap = await tx.get(ref);
+          const snap = await readInSession(tx, ref);
           if (!snap.exists()) throw new CollaboratorRefusal(LEAVE_NOT_A_MEMBER);
           const data = snap.data();
           if (data.owner === uid) throw new CollaboratorRefusal(LEAVE_IS_OWNER);
@@ -1041,7 +1051,8 @@ const noAnswer = () => new Promise<never>(() => {});
 
 /**
  * Gives `driver`'s answers only while its session lasts, made or refused. ⚠️ No answer, not an error: a caller's
- * `catch` shows a message. Whatever waits for one goes with its page, which starts afresh or closes at the same end.
+ * `catch` shows a message. Whatever waits for one goes with its page when the sign-out's steps are done, or takes the
+ * next driver.
  */
 function stopWithSession<D extends StorageDriver>(driver: D, ended: () => boolean): D {
   for (const name of ANSWERING) {
