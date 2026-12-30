@@ -16,7 +16,8 @@ import { clearLastSeq, canResumeSession, isSessionDocLive, type SessionDocView }
 import {
   removeSessionRecord, stampSessionRecord, isSameStamp, type AiSessionRecord, type SessionStamp,
 } from '../lib/aiSessionRecords';
-import { endRefusedSession, readSessionDoc, type OtherCandidate } from './aiSessionSwitch';
+import { sessionGeneration } from '../account/sessionEnd';
+import { endRefusedSession, endUnrecordedSession, readSessionDoc, type OtherCandidate } from './aiSessionSwitch';
 
 /** What startSession goes on with. `prevConsentRead` non-null: resume `sessionId`. */
 export interface StartPlan {
@@ -63,7 +64,7 @@ export function classifyOwnRecord(
  * stop (a failed Read → off downgrade, consent reverted).
  */
 export async function resumeSessionDoc(
-  database: Firestore, plan: StartPlan, openId: string, consentRead: boolean, exp: Date,
+  database: Firestore, plan: StartPlan, openId: string, consentRead: boolean, exp: Date, stillOpen: () => boolean,
 ): Promise<StartPlan | null> {
   const { sessionId, prevConsentRead } = plan;
   try {
@@ -75,6 +76,7 @@ export async function resumeSessionDoc(
       deleteDoc(doc(database, SESSIONS_COL, sessionId, 'snapshot', 'current')).catch(() => {});
     }
   } catch (err: unknown) {
+    if (!stillOpen()) return null; // the start no longer counts: nothing is stored or made
     const code = (err as { code?: string })?.code;
     if (code === 'not-found' || code === 'permission-denied') {
       clearLastSeq(sessionId);
@@ -114,6 +116,19 @@ export async function createSessionDoc(
     return false;
   }
   return true;
+}
+
+/**
+ * S4 in the account session numbered `account`: true when the doc is made and that session is still the current one.
+ * A doc made after it ended is ended too, and never recorded.
+ */
+export async function createInSession(
+  database: Firestore, sessionId: string, openId: string, consentRead: boolean, exp: Date, account: number,
+): Promise<boolean> {
+  if (!(await createSessionDoc(database, sessionId, openId, consentRead, exp))) return false;
+  if (sessionGeneration() === account) return true;
+  endUnrecordedSession(sessionId);
+  return false;
 }
 
 /**

@@ -24,11 +24,12 @@ import {
   readSessionRecord, writeSessionRecord, removeSessionRecord, anySessionRecorded,
   toSessionStamp, isSameStamp, type SessionStamp,
 } from '../lib/aiSessionRecords';
+import { sessionGeneration } from '../account/sessionEnd';
 import { holdSessionLock, queryLockedNames } from './aiSessionLock';
 import {
   readSessionDoc, readOtherSessions, judgeOtherSessions, endOtherSessions, endRefusedSession, sessionsToJudge,
 } from './aiSessionSwitch';
-import { classifyOwnRecord, resumeSessionDoc, createSessionDoc, recordCreatedAt, type StartPlan } from './aiSessionStart';
+import { classifyOwnRecord, resumeSessionDoc, createInSession, recordCreatedAt, type StartPlan } from './aiSessionStart';
 
 /**
  * The CURRENT Firestore instance, read at each use and never held across an await (v0.62.0: a sign-out replaces it,
@@ -517,7 +518,7 @@ export function useAiConnectivity(
   // makes no lock query, checks `stillOpen()` once more and goes live.
   const createAndGoLive = useCallback(async (
     plan: StartPlan, openId: string, openName: string,
-    consentRead: boolean, exp: Date, stillOpen: () => boolean,
+    consentRead: boolean, exp: Date, stillOpen: () => boolean, account: number,
   ): Promise<boolean> => {
     const { sessionId } = plan;
     let { createdAt } = plan;
@@ -544,7 +545,7 @@ export function useAiConnectivity(
         inNullWindowRef.current = false;
         preNullWindowSeqRef.current = 0;
         const forCreate = getDb();
-        if (!forCreate || !(await createSessionDoc(forCreate, sessionId, openId, consentRead, exp))) return false;
+        if (!forCreate || !(await createInSession(forCreate, sessionId, openId, consentRead, exp, account))) return false;
         writeSessionRecord(openId, { sessionId, productName: openName, startedAt: Date.now() });
         // Review -07: hold the lock from the moment the record names this session,
         // so another tab's R-3 that reads the record while this tab is still
@@ -570,14 +571,16 @@ export function useAiConnectivity(
   // product's own recorded session (R-2); otherwise create one, and once it goes
   // live end the other recorded sessions no other tab is using (R-3), naming the
   // earlier product in one line (R-4). If the open product changes during any
-  // await, nothing goes live (R-9); a doc already created stays recorded.
+  // await, nothing goes live (R-9); a doc already created stays recorded. If the account session
+  // ends during any await, nothing is stored or made after it, and a doc already created is ended.
   const startSession = useCallback(async (consentRead: boolean): Promise<boolean> => {
     if (!getDb() || !isFirebaseAvailable || !product) return false;
     if (startSessionInFlightRef.current) return false;
     startSessionInFlightRef.current = true;
     const openId = product.id;
     const openName = product.name;
-    const stillOpen = () => productRef.current?.id === openId;
+    const account = sessionGeneration();
+    const stillOpen = () => productRef.current?.id === openId && sessionGeneration() === account;
     try {
       const exp = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
       const record = readSessionRecord(openId);
@@ -596,12 +599,12 @@ export function useAiConnectivity(
       }));
       // ── Resume path ──────────────────────────────────────────────────────
       if (plan.prevConsentRead !== null) {
-        const next = await resumeSessionDoc(dbNow(), plan, openId, consentRead, exp);
+        const next = await resumeSessionDoc(dbNow(), plan, openId, consentRead, exp, stillOpen);
         if (!next) return false;
         plan = next;
         if (!stillOpen()) return false;
       }
-      return await createAndGoLive(plan, openId, openName, consentRead, exp, stillOpen);
+      return await createAndGoLive(plan, openId, openName, consentRead, exp, stillOpen, account);
     } finally {
       startSessionInFlightRef.current = false;
     }
@@ -632,17 +635,25 @@ export function useAiConnectivity(
   }, []);
 
   // ── Change permissions ───────────────────────────────────────────────────────
+  // An answer that comes after the account session has ended stores nothing, and
+  // reports no failure: true. The session is the one this was pressed for, also
+  // when the product's page has been left meanwhile.
   const changePermissions = useCallback(async (consentRead: boolean): Promise<boolean> => {
     const db = getDb();
-    if (!db || !activeSessionIdRef.current) return false;
+    const sessionId = activeSessionIdRef.current;
+    if (!db || !sessionId) return false;
+    const account = sessionGeneration();
+    let made = true;
     try {
-      await updateDoc(doc(db, SESSIONS_COL, activeSessionIdRef.current), {
+      await updateDoc(doc(db, SESSIONS_COL, sessionId), {
         consentRead, lastActiveAt: serverTimestamp(),
       });
     } catch (err) {
       console.error('[AI] Failed to update consentRead:', err);
-      return false;
+      made = false;
     }
+    if (sessionGeneration() !== account) return true;
+    if (!made) return false;
     const prev = safeParseConsent(localStorage.getItem(AI_CONSENT_KEY)) ?? {};
     localStorage.setItem(AI_CONSENT_KEY, JSON.stringify({ ...prev, read: consentRead }));
     setSessionState(s => ({ ...s, consentRead }));
@@ -651,8 +662,8 @@ export function useAiConnectivity(
     } else {
       if (snapshotTimerRef.current) { clearTimeout(snapshotTimerRef.current); snapshotTimerRef.current = null; }
       const again = getDb(); // after the await above: the current instance
-      if (activeSessionIdRef.current && again) {
-        deleteDoc(doc(again, SESSIONS_COL, activeSessionIdRef.current, 'snapshot', 'current')).catch(() => {});
+      if (again) {
+        deleteDoc(doc(again, SESSIONS_COL, sessionId, 'snapshot', 'current')).catch(() => {});
       }
     }
     return true;

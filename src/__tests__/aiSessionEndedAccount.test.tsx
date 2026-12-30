@@ -1,0 +1,158 @@
+// Copyright (C) 2026 William W. Davis, MSPM, PMP. All rights reserved.
+// Licensed under the GNU General Public License v3.0.
+// See LICENSE file in the project root for full license text.
+
+// @vitest-environment jsdom
+
+/**
+ * Connect AI and the end of an account session: a start that is answered after the end stores no consent and no
+ * record, goes live nowhere and leaves no listener, lock or upload; a session it made meanwhile is ended. A Read Mode
+ * change answered after the end stores nothing. In a session that lasts, both work as before.
+ */
+import { describe, expect, it, vi } from 'vitest';
+vi.mock('firebase/firestore', async () => (await import('./fixtures/aiSessionStartRecorder')).recordingFirestoreMock);
+vi.mock('firebase/functions', async () => (await import('./fixtures/aiSessionFake')).functionsMock);
+vi.mock('../lib/firebase', () => ({
+  getDb: (() => { const d = { __db: true }; return () => d; })(), functionsInstance: { __fns: true }, isFirebaseAvailable: true,
+}));
+import { act } from '@testing-library/react';
+import { server } from './fixtures/aiSessionFake';
+import {
+  consent, flush, locks, mk, openTab, record, setRecord, setUpEachTest, sid, snapshotDeletes, start, startBehind, type Tab,
+} from './fixtures/aiSessionStartHarness';
+import { endAiSessionForSignOut } from '../lib/aiSessionTeardown';
+import { endSession } from '../account/sessionEnd';
+import { AI_CONSENT_KEY, AI_CONSENT_VERSION } from '../lib/aiConstants';
+
+setUpEachTest();
+const store = () => ({ A: mk('A', 'Alpha'), B: mk('B', 'Bravo') });
+const agreed = (read: boolean) => localStorage.setItem(AI_CONSENT_KEY, JSON.stringify({ version: AI_CONSENT_VERSION, read, write: true }));
+/** The sign-out's own order: the account session ends, then every recorded Connect AI session. */
+async function signOut(t: Tab) {
+  await act(async () => { endSession(); await endAiSessionForSignOut(); });
+  t.unmount();
+}
+const later = () => act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+const nothingLeft = () => {
+  expect(consent()).toBeNull();
+  expect(record('A')).toBeNull();
+  expect(server.sessions.size).toBe(0);
+  expect(server.listeners.filter(l => l.active)).toEqual([]);
+  expect(server.snapshotWrites).toEqual([]);
+  expect(locks.names()).toEqual([]);
+};
+
+describe('a start answered after the account session ended', () => {
+  it('at its first read: nothing is stored and nothing is made', async () => {
+    server.seed('old', { openProductId: 'A', consentRead: true });
+    setRecord('A', 'old', 'Alpha');
+    agreed(true);
+    const t = openTab(store(), 'A');
+    expect(await startBehind(t, true, g => { server.readGate = g; }, () => signOut(t))).toBe(false);
+    await later();
+    nothingLeft();
+  });
+
+  it('at its create: the session it made is ended, and never recorded', async () => {
+    const t = openTab(store(), 'A');
+    expect(await startBehind(t, true, g => { server.createGate = g; }, () => signOut(t))).toBe(false);
+    await later();
+    expect(server.teardownCalls).toHaveLength(1);
+    nothingLeft();
+  });
+
+  it('at its create: the session is noted before its end is tried, so a page closed meanwhile loses nothing', async () => {
+    const t = openTab(store(), 'A');
+    let notedAtTheCall: string | null = null;
+    const end = server.teardown.bind(server);
+    const spy = vi.spyOn(server, 'teardown').mockImplementation(id => {
+      notedAtTheCall = localStorage.getItem('spert_ai_end_pending');
+      end(id);
+    });
+    await startBehind(t, true, g => { server.createGate = g; }, () => signOut(t));
+    await later();
+    spy.mockRestore();
+    expect(JSON.parse(notedAtTheCall ?? '[]')).toEqual(server.teardownCalls);
+    expect(localStorage.getItem('spert_ai_end_pending')).toBeNull();
+  });
+
+  it('at its create, and the session cannot be ended: it is noted for a later try', async () => {
+    const t = openTab(store(), 'A');
+    server.failTeardown = true;
+    expect(await startBehind(t, true, g => { server.createGate = g; }, () => signOut(t))).toBe(false);
+    await later();
+    expect(record('A')).toBeNull();
+    expect(consent()).toBeNull();
+    const [made] = [...server.sessions.keys()];
+    expect(JSON.parse(localStorage.getItem('spert_ai_end_pending') ?? '[]')).toEqual([made]);
+  });
+
+  for (const code of ['not-found', 'unavailable'] as const) {
+    it(`at its resume, refused with ${code}: nothing is stored and nothing is made`, async () => {
+      server.seed('old', { openProductId: 'A', consentRead: true });
+      setRecord('A', 'old', 'Alpha');
+      const t = openTab(store(), 'A');
+      server.failUpdate = code;
+      expect(await startBehind(t, false, g => { server.updateGate = g; }, () => signOut(t))).toBe(false);
+      await later();
+      nothingLeft();
+    });
+  }
+
+  it('control: the same start in a session that lasts goes live', async () => {
+    const t = openTab(store(), 'A');
+    expect(await startBehind(t, true, g => { server.createGate = g; }, () => {})).toBe(true);
+    expect(record('A')?.sessionId).toBe(sid(t));
+    expect(consent()?.read).toBe(true);
+  });
+});
+
+describe('a Read Mode change answered after the account session ended', () => {
+  for (const to of [true, false]) {
+    for (const how of ['made', 'refused'] as const) {
+      it(`turned ${to ? 'on' : 'off'}, ${how}: the stored choice is left alone, and no error is shown`, async () => {
+        const t = openTab(store(), 'A');
+        await start(t, !to);
+        const live = sid(t) as string;
+        let free!: () => void;
+        server.updateGate = new Promise<void>(r => { free = r; });
+        if (how === 'refused') server.failUpdate = 'permission-denied';
+        let p!: Promise<boolean>;
+        await act(async () => { p = t.result.current.ai.changePermissions(to); });
+        await signOut(t);
+        if (how === 'made') server.seed(live, { openProductId: 'A' }); // it was on the server before the end
+        agreed(!to);
+        let answer: boolean | null = null;
+        await act(async () => { free(); answer = await p; });
+        await flush();
+        expect(answer).toBe(true);
+        expect(consent()?.read).toBe(!to);
+      });
+    }
+  }
+
+  it('control: in a session that lasts, it is stored, and a refusal is reported', async () => {
+    const t = openTab(store(), 'A');
+    await start(t, false);
+    await act(async () => { expect(await t.result.current.ai.changePermissions(true)).toBe(true); });
+    expect(consent()?.read).toBe(true);
+    server.failUpdate = 'permission-denied';
+    await act(async () => { expect(await t.result.current.ai.changePermissions(false)).toBe(false); });
+    expect(consent()?.read).toBe(true);
+  });
+});
+
+it("Read Mode turned off and the product's page left before the answer: the copy's delete is still asked for", async () => {
+  const t = openTab(store(), 'A');
+  await start(t, true);
+  const live = sid(t) as string;
+  let free!: () => void;
+  server.updateGate = new Promise<void>(r => { free = r; });
+  const before = snapshotDeletes(live);
+  let p!: Promise<boolean>;
+  await act(async () => { p = t.result.current.ai.changePermissions(false); });
+  t.unmount();
+  await act(async () => { free(); await p; });
+  expect(consent()?.read).toBe(false);
+  expect(snapshotDeletes(live)).toBe(before + 1);
+});
