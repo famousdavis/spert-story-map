@@ -149,7 +149,7 @@ export default function DataSection({ product, driver, updateProduct, session }:
   const handleExcelExport = async () => {
     setIsExporting(true);
     try {
-      await downloadExcelExport(product, account);
+      await downloadExcelExport(product, driver.mode === 'cloud' ? account : null);
     } finally {
       setIsExporting(false);
     }

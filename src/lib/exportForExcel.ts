@@ -275,17 +275,18 @@ export async function buildExcelWorkbook(product: Product, ExcelJS: any): Promis
 
 /**
  * Downloads `product` as an Excel file. `session` is the account session of the page the export was asked for on: when
- * it has ended before the file is ready, there is no file. ⚠️ Never `sessionGeneration()` read here at the start: from
+ * it has ended before the file is ready, there is no file. Null for a product of this browser, which belongs to none:
+ * its file always comes. ⚠️ Never `sessionGeneration()` read here at the start: from
  * a session's end until its page goes, that is already the next session's.
  */
-export async function downloadExcelExport(product: Product, session: number): Promise<void> {
+export async function downloadExcelExport(product: Product, session: number | null): Promise<void> {
   // Dynamic import keeps ExcelJS (~1 MB) out of the initial bundle
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic import interop: module shape varies by default/namespace
   const mod = await import('exceljs') as any;
   const ExcelJS = mod.default ?? mod;
   const workbook = await buildExcelWorkbook(product, ExcelJS);
   const buffer = await workbook.xlsx.writeBuffer();
-  if (sessionGeneration() !== session) return;
+  if (session !== null && sessionGeneration() !== session) return;
   const blob = new Blob([new Uint8Array(buffer as ArrayBuffer)], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });

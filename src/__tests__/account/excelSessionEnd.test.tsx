@@ -6,7 +6,8 @@
 
 /**
  * An Excel export belongs to the account session of the page it was pressed on: when that session has ended before the
- * file is ready, there is no file. Through the real app, with the making of the file held.
+ * file is ready, there is no file. A product of this browser, exported while signed out, belongs to no account session,
+ * and its file always comes. Through the real app, with the making of the file held.
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -36,8 +37,8 @@ import DataSection from '../../components/settings/DataSection';
 import { endSession, sessionGeneration } from '../../account/sessionEnd';
 import { createLocalStorageDriver } from '../../lib/storageDriver';
 import type { Product } from '../../types';
-import { chipName, emitAuth, pressSignOut, productBody, settle } from './harness';
-import { BEN, downloads, freshScene, openSettingsTab, press, setUp, slowConnectAiEnd, wait } from './sessionScene';
+import { TOS_KEY, chipName, emitAuth, loadPage, pressSignOut, productBody, seedAdopted, seedBrowserProduct, settle } from './harness';
+import { ANA, BEN, downloads, freshScene, openSettingsTab, press, setUp, slowConnectAiEnd, wait } from './sessionScene';
 
 vi.setConfig({ testTimeout: 15_000 }); // each test loads the whole app
 let isReady: () => void;
@@ -123,9 +124,24 @@ it('the Settings tab opened while the Connect AI session is being ended, then pr
   expect(downloads).toEqual([]);
 });
 
+it("a product of this browser, exported while signed out: the file comes also when a sign-in is refused meanwhile", async () => {
+  seedAdopted();
+  seedBrowserProduct('b1', 'Browser product');
+  await loadPage(h);
+  await openSettingsTab(h, 'Browser product');
+  await pressExport();
+  localStorage.setItem(TOS_KEY, 'an earlier version'); // the Terms have changed, and Ana has not agreed to them
+  await arrives(ANA);
+  await settle(h);
+  expect(h.auth.signOuts).toBe(1);
+  expect(chipName()).toBe('Sign in');
+  await fileIsReady();
+  expect(downloads).toEqual([expect.stringMatching(/^Browser_product_storymap_.*\.xlsx$/)]);
+});
+
 it('the page shows the next session just before it goes, and the button is pressed then: no file', async () => {
   const product = { id: 'own-a', ...productBody('Ana product') } as unknown as Product;
-  const driver = createLocalStorageDriver();
+  const driver = { ...createLocalStorageDriver(), mode: 'cloud' as const };
   const page = (session: number) => <DataSection product={product} driver={driver} updateProduct={() => {}} session={session} />;
   const { rerender } = render(page(sessionGeneration()));
   endSession();
