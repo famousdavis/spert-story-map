@@ -58,17 +58,21 @@ export function getDb(): Firestore | null {
  * The swap is synchronous: `terminate()` unregisters the old instance from the app at once (it calls
  * `_removeServiceInstance` before its first await; `@firebase/firestore` 4.14), so the
  * `initializeFirestore` right after it builds a NEW instance rather than returning the old one, and
- * every `getDb()` from here on sees the new one. Only then is the old one's shutdown awaited.
+ * every `getDb()` from here on sees the new one.
+ *
+ * ⚠️ The old one's shutdown is NOT waited for: it finishes only once a transaction it has sent is
+ * answered, which can take as long as the network does. A failure of it is logged.
  *
  * ⚠️ A write promise of the old instance NEVER settles once it is terminated (R7 M3). Nothing may
  * await one after this call: the sign-out's flush runs before it, bounded at 5 s.
  */
-export async function replaceFirestoreInstance(): Promise<void> {
+export function replaceFirestoreInstance(): void {
   const old = currentDb;
   if (!app || !old) return;
-  const terminating = terminate(old);
+  terminate(old).catch((e: unknown) => {
+    console.error('[spert-account] the old Firestore instance did not end cleanly:', e instanceof Error ? e.message : 'unknown');
+  });
   currentDb = newInstance(app);
-  await terminating;
 }
 
 export const auth: Auth | null = app ? getAuth(app) : null;

@@ -144,7 +144,7 @@ export interface SharedStepOptions {
  * sync; (2) every Connect AI session, while Firestore still works; then, after any hold (the caller holds first), the
  * write registry is forgotten and the Firestore instance replaced (R4, R7 M3), so a write still queued for this
  * person is never sent if they sign in again in this page, and BEFORE steps 3-5 (-06), none of which needs the old
- * instance; (3) account caches; (4) hint and acceptance; (5) `signOut`. The caller goes to '/' (step 6).
+ * instance or waits for it to close; (3) account caches; (4) hint and acceptance; (5) `signOut`. The caller goes to '/' (step 6).
  */
 export async function runSharedSteps(opts: SharedStepOptions): Promise<void> {
   endSession();
@@ -152,7 +152,7 @@ export async function runSharedSteps(opts: SharedStepOptions): Promise<void> {
   await runDriverCleanup();
   await endAiSessionForSignOut();
   resetWriteRegistry();
-  await replaceFirestoreInstance();
+  replaceFirestoreInstance();
   clearAccountCaches();
   if (opts.removeHint) removeHintAndAcceptance(opts.byChoice);
   if (opts.signOut && auth) {
