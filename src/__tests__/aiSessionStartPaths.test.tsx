@@ -162,6 +162,40 @@ describe('the open product changes during an await', () => {
   });
 });
 
+describe('the open product changes while Read Mode is being turned off at a resume', () => {
+  /** A's session has Read Mode on; Connect AI pressed in A without it, and B opened before the write is answered. */
+  async function turnedOffBehind(code: string | null) {
+    const store = { A: mk('A', 'Alpha'), B: mk('B', 'Bravo') };
+    const s = await sessionLeftInA(store, true);
+    server.failUpdate = code;
+    const t = openTab(store, 'A');
+    const ok = await startBehind(t, false, g => { server.updateGate = g; }, async () => {
+      await act(async () => { t.result.current.open('B'); });
+    });
+    expect(ok).toBe(false);
+    expect(sessionCreates()).toHaveLength(0);
+    expect(consent()).toMatchObject({ write: true, read: false });
+    return s;
+  }
+
+  it("the write is refused: the copy's delete is still asked for", async () => {
+    const s = await turnedOffBehind('failed-precondition');
+    expect(snapshotDeletes(s)).toBe(1);
+    expect(record('A')?.sessionId).toBe(s);
+  });
+
+  it('the session is gone: its record is forgotten', async () => {
+    const s = await turnedOffBehind('not-found');
+    expect(record('A')).toBeNull();
+    expect(localStorage.getItem(SEQ + s)).toBeNull();
+  });
+
+  it("control, the write is made: the copy's delete is asked for", async () => {
+    const s = await turnedOffBehind(null);
+    expect(snapshotDeletes(s)).toBe(1);
+  });
+});
+
 describe('go live', () => {
   it('the listeners attach before the heartbeat\'s first write', async () => {
     const t = openTab({ A: mk('A', 'Alpha') }, 'A');

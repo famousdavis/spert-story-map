@@ -61,10 +61,10 @@ export function classifyOwnRecord(
 /**
  * S2: the resume write and what follows it. Returns the plan to go on with (a new
  * id and `prevConsentRead: null` when the doc is gone: create instead), or null to
- * stop (a failed Read → off downgrade, the choice kept).
+ * stop (a failed Read → off downgrade, the choice kept; or the account session numbered `account` has ended).
  */
 export async function resumeSessionDoc(
-  database: Firestore, plan: StartPlan, openId: string, consentRead: boolean, exp: Date, stillOpen: () => boolean,
+  database: Firestore, plan: StartPlan, openId: string, consentRead: boolean, exp: Date, account: number,
 ): Promise<StartPlan | null> {
   const { sessionId, prevConsentRead } = plan;
   try {
@@ -76,7 +76,9 @@ export async function resumeSessionDoc(
       deleteDoc(doc(database, SESSIONS_COL, sessionId, 'snapshot', 'current')).catch(() => {});
     }
   } catch (err: unknown) {
-    if (!stillOpen()) return null; // the start no longer counts: nothing is stored or made
+    // The account session has ended: nothing is stored or made. ⚠️ Not when only the open product has changed: what the
+    // refusal says about this session still holds, and its copy still has to go.
+    if (sessionGeneration() !== account) return null;
     const code = (err as { code?: string })?.code;
     if (code === 'not-found' || code === 'permission-denied') {
       clearLastSeq(sessionId);

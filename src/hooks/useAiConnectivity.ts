@@ -608,7 +608,7 @@ export function useAiConnectivity(
       }));
       // ── Resume path ──────────────────────────────────────────────────────
       if (plan.prevConsentRead !== null) {
-        const next = await resumeSessionDoc(dbNow(), plan, openId, consentRead, exp, stillOpen);
+        const next = await resumeSessionDoc(dbNow(), plan, openId, consentRead, exp, account);
         if (!next) return false;
         plan = next;
         if (!stillOpen()) return false;
