@@ -120,3 +120,59 @@ describe("while a transaction's answer is held", () => {
     expect(await now(w)).toBe('answered');
   });
 });
+
+describe("a transaction's own read", () => {
+  type T = { get: (ref: unknown) => Promise<{ data: () => { name?: string } }>; update: (ref: unknown, d: object) => void };
+  let runs: string[];
+  /** Reads p1, notes the name it found, and renames it. */
+  const rename = () => {
+    runs = [];
+    const p = fs.runTransaction(db, async tx => {
+      const t = tx as T;
+      const ref = fs.doc(db, P, 'p1');
+      runs.push((await t.get(ref)).data().name ?? '');
+      t.update(ref, { name: 'Renamed' });
+    });
+    p.catch(() => {});
+    return p;
+  };
+  const name = () => h.fs.docs.get(`${P}/p1`)?.name;
+
+  it('held: the callback waits and nothing else does; delivered: it goes on, and its change is made', async () => {
+    s.holdRead = 1;
+    const p = rename();
+    expect(await now(p)).toBe('waiting');
+    expect(runs).toEqual([]);
+    expect(await now(read())).toBe('answered');
+    expect(await now(save())).toBe('answered');
+    s.read();
+    expect(await now(p)).toBe('answered');
+    expect(name()).toBe('Renamed');
+  });
+
+  it('delivered after the instance has ended: the change is never sent', async () => {
+    s.holdRead = 1;
+    const p = rename();
+    await later();
+    await fs.terminate(db);
+    s.read();
+    expect(await now(p)).toBe('waiting');
+    expect(name()).toBe('One');
+  });
+
+  it('a conflict: the callback runs again from a new read, and only the second run is kept', async () => {
+    s.conflict = true;
+    s.holdRead = 2;
+    const p = rename();
+    await later();
+    expect(runs).toEqual(['One']);
+    h.fs.seed(`${P}/p1`, { name: 'Changed meanwhile', owner: 'uA', members: { uA: 'owner' } });
+    expect(name()).toBe('Changed meanwhile');
+    s.read();
+    expect(await now(p)).toBe('answered');
+    expect(runs).toHaveLength(2);
+    expect(h.fs.writesTo(`${P}/p1`).map(w => w.outcome)).toEqual(['ok']);
+    expect(await now(rename())).toBe('answered'); // both switches are for one transaction
+    expect(runs).toEqual(['Renamed']);
+  });
+});

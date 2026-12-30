@@ -14,6 +14,13 @@
  * - a call MADE WHILE it waits: if the instance has ended by then, a read rejects `aborted` and a write never settles;
  * - a call on an ended instance throws at once (`failed-precondition`).
  *
+ * A transaction's own read can be held too (`holdRead`), and its callback made to run again (`conflict`):
+ *
+ * - while the read is out nothing else waits, and the callback goes on when it is delivered;
+ * - a transaction whose read is out when its instance ends never sends its commit. How its promise then ends is not
+ *   copied here: it stays open;
+ * - when a commit is refused for a conflict, the SDK runs the callback again, from a new read.
+ *
  * Use it in place of `accountFirebase`'s `firestoreModule`:
  *
  *   const s = vi.hoisted(() => ({}) as Hold);
@@ -29,6 +36,12 @@ export interface Hold {
   sentBefore: ((path: string, call: string) => boolean) | null;
   /** Delivers the held answer. */
   answer: () => Promise<void>;
+  /** Keep back the next transaction's read number `holdRead`, counted from 1 over every run of its callback; 0 for none. */
+  holdRead: number;
+  /** Delivers the held read. */
+  read: () => void;
+  /** The next transaction's first commit is refused for a conflict, so its callback runs a second time. */
+  conflict: boolean;
   /** The instances with an unanswered commit. */
   waiting: Map<Instance, Promise<void>>;
   /** `initializeFirestore` throws. */
@@ -41,6 +54,9 @@ export function resetHold(s: Hold): void {
   s.next = false;
   s.sentBefore = null;
   s.answer = async () => {};
+  s.holdRead = 0;
+  s.read = () => {};
+  s.conflict = false;
   s.waiting = new Map();
   s.failInit = false;
   s.failTerminate = false;
@@ -48,6 +64,8 @@ export function resetHold(s: Hold): void {
 
 type Ref = { path?: string; col?: string; __on?: Instance };
 type Call = (ref: Ref, ...rest: unknown[]) => Promise<unknown>;
+type Tx = { get: (ref: Ref) => Promise<unknown>; set: unknown; update: unknown; delete: unknown };
+type Callback = (tx: unknown) => Promise<unknown>;
 type Settled = { value: unknown } | { error: unknown };
 
 const err = (code: string, message: string) => Object.assign(new Error(message), { code });
@@ -95,8 +113,33 @@ export function heldFirestoreModule(h: AccountHoisted, s: Hold) {
     return settled(run()).then(a => (i.terminated ? never() : unwrap(a)));
   };
 
-  const runTransaction = (db: Instance, fn: (tx: unknown) => Promise<unknown>): Promise<unknown> => {
+  /** The callback as the SDK runs it: twice after a conflict, and with one of its reads held. */
+  const asRun = (db: Instance, fn: Callback): Callback => {
+    const { holdRead, conflict } = s;
+    s.holdRead = 0;
+    s.conflict = false;
+    let reads = 0;
+    const gate = new Promise<void>(resolve => { if (holdRead > 0) s.read = resolve; });
+    const run = (tx: Tx) => fn({
+      ...tx,
+      get: async (ref: Ref) => {
+        const mine = ++reads;
+        const snap = await tx.get(ref);
+        if (mine !== holdRead) return snap;
+        await gate;
+        return db.terminated ? never() : snap;
+      },
+    });
+    return async tx => {
+      const writesNothing = () => {};
+      if (conflict) await run({ ...(tx as Tx), set: writesNothing, update: writesNothing, delete: writesNothing });
+      return run(tx as Tx);
+    };
+  };
+
+  const runTransaction = (db: Instance, callback: Callback): Promise<unknown> => {
     refuseEnded(db);
+    const fn = asRun(db, callback);
     if (!s.next) return m.runTransaction(db, fn);
     const how = s.next;
     s.next = false;
