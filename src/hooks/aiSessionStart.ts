@@ -61,7 +61,7 @@ export function classifyOwnRecord(
 /**
  * S2: the resume write and what follows it. Returns the plan to go on with (a new
  * id and `prevConsentRead: null` when the doc is gone: create instead), or null to
- * stop (a failed Read → off downgrade, consent reverted).
+ * stop (a failed Read → off downgrade, the choice kept).
  */
 export async function resumeSessionDoc(
   database: Firestore, plan: StartPlan, openId: string, consentRead: boolean, exp: Date, stillOpen: () => boolean,
@@ -83,10 +83,10 @@ export async function resumeSessionDoc(
       removeSessionRecord(openId, sessionId);
       return { ...plan, sessionId: crypto.randomUUID(), prevConsentRead: null, createdAt: null, tokenHash: null };
     } else if (prevConsentRead && !consentRead) {
-      // Privilege downgrade (Read → off) failed transiently. Revert
-      // localStorage to the server's actual state (still consentRead:true).
+      // Turning Read off failed for a moment. ⚠️ The stored choice stays off, whatever
+      // the server still holds: the next start takes it from here, and turns Read off then.
       localStorage.setItem(AI_CONSENT_KEY, JSON.stringify({
-        version: AI_CONSENT_VERSION, date: new Date().toISOString(), write: true, read: true,
+        version: AI_CONSENT_VERSION, date: new Date().toISOString(), write: true, read: false,
       }));
       deleteDoc(doc(database, SESSIONS_COL, sessionId, 'snapshot', 'current')).catch(() => {});
       console.error('[AI] Consent downgrade write failed; aborting resume:', err);

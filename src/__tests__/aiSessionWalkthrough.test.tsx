@@ -485,6 +485,37 @@ describe('W7b the consent version moved from 1 to 2 (v0.63.1)', () => {
   });
 });
 
+describe('W7c turning Read Mode off does not get through at a resume', () => {
+  const read = () => (JSON.parse(localStorage.getItem(AI_CONSENT_KEY) ?? 'null') as { read: boolean } | null)?.read;
+  it('Read Mode stays off: the next press on Connect AI starts without it and uploads nothing', async () => {
+    seedProducts(['A', 'Alpha']);
+    const first = renderTab('/product/A/structure');
+    await screen.findByTestId('page-tab1');
+    await connectFirstTime(first.container);
+    const s = record('A')?.sessionId as string;
+    Object.assign(server.sessions.get(s) ?? {}, { consentRead: true }); // this session has Read Mode on
+    cleanup();
+    expect(read()).toBe(false); // the choice since, made in another product
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const again = renderTab('/product/A/structure');
+    await screen.findByTestId('page-tab1');
+    await settle(2);
+    server.failUpdate = 'unavailable';
+    fireEvent.click(withinButton(again.container, 'Connect AI'));
+    await settle(4);
+    expect(panelEl()).toBeNull();
+    expect(read()).toBe(false);
+    server.failUpdate = null;
+    await pressConnect(again.container);
+    expect(panelText()).toContain('Permissions: Write');
+    expect(panelText()).toContain('Turn on Read');
+    expect(server.sessions.get(s)?.consentRead).toBe(false);
+    await act(async () => { await new Promise(r => setTimeout(r, 2_200)); }); // past the upload's delay
+    expect(server.snapshotWrites).toEqual([]);
+    vi.restoreAllMocks();
+  });
+});
+
 describe('W8 storage swap', () => {
   it('A → null → A drains the null-window op into A', async () => {
     seedProducts(['A', 'Alpha']);

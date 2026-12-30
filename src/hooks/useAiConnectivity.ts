@@ -593,7 +593,7 @@ export function useAiConnectivity(
         if (!stillOpen()) return false;
       }
       // Write consent BEFORE the updateDoc so the intent is recorded locally.
-      // On consent-downgrade abort in resumeSessionDoc, that write is REVERTED.
+      // A failed Read → off in resumeSessionDoc stops the start and keeps Read off here.
       localStorage.setItem(AI_CONSENT_KEY, JSON.stringify({
         version: AI_CONSENT_VERSION, date: new Date().toISOString(), write: true, read: consentRead,
       }));

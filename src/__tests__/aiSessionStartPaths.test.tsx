@@ -28,13 +28,13 @@ import {
 setUpEachTest();
 
 describe('the failure paths', () => {
-  it('a failed Read → off resume reverts consent to Read, deletes the snapshot, logs, and stops', async () => {
+  it('a failed Read → off resume keeps Read off as the stored choice, deletes the snapshot, logs, and stops', async () => {
     const store = { A: mk('A', 'Alpha') };
     const s = await sessionLeftInA(store, true);
     server.failUpdate = 'unavailable';
     const t = openTab(store, 'A');
     expect(await start(t, false)).toBe(false);
-    expect(consent()).toMatchObject({ version: 2, write: true, read: true });
+    expect(consent()).toMatchObject({ version: 2, write: true, read: false });
     expect(snapshotDeletes(s)).toBe(1);
     expect(errorMessages()).toEqual(['[AI] Consent downgrade write failed; aborting resume:']);
     expect(t.result.current.ai.sessionState.sessionActive).toBe(false);
@@ -53,8 +53,7 @@ describe('the failure paths', () => {
     expect(errorMessages()).not.toContain('[AI] Consent downgrade write failed; aborting resume:');
   });
 
-  // Review -03: only a failed Read → off downgrade reverts the stored consent.
-  it('a resume write that fails for another reason keeps the requested consent (no revert to Read)', async () => {
+  it('a resume write that fails for another reason keeps the requested consent', async () => {
     const store = { A: mk('A', 'Alpha') };
     await sessionLeftInA(store, false);
     server.failUpdate = 'unavailable';
@@ -123,8 +122,10 @@ describe('the failure paths', () => {
     const t = openTab(store, 'A');
     expect(await start(t, false)).toBe(false);
     server.failUpdate = null;
-    expect(await start(t, false)).toBe(true);
+    expect(await start(t, consent()?.read ?? true)).toBe(true);
     expect(sid(t)).toBe(s);
+    expect(server.sessions.get(s)?.consentRead).toBe(false);
+    expect(t.result.current.ai.sessionState.consentRead).toBe(false);
   });
 });
 
