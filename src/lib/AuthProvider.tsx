@@ -44,6 +44,8 @@ export interface UnsentQuestion { canKeep: boolean; lost: boolean }
 export interface AuthContextValue {
   /** The settled signed-in user; null while restoring and signed out. */
   user: User | null;
+  /** The account session this page is in: `sessionGeneration()` as of the last settle or end. */
+  session: number;
   status: AccountStatus;
   /** `status === 'restoring'`. */
   loading: boolean;
@@ -103,6 +105,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [signingIn, setSigningIn] = useState<Provider | null>(null);
   const [setupFailed, setSetupFailed] = useState(false);
+  const [session, setSession] = useState(sessionGeneration);
   const [signingOut, setSigningOut] = useState(false);
   const [unsent, setUnsent] = useState<UnsentQuestion | null>(null);
   const [notice, setNotice] = useState<AccountNotice | null>(null);
@@ -133,6 +136,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const settleSignedOut = useCallback(() => {
     lastUserRef.current = null;
+    setSession(sessionGeneration());
     setUser(null);
     setStatus('signedOut');
     setRestoreTimedOut(false);
@@ -182,6 +186,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await runSharedSteps({ signOut: false, removeHint: false, byChoice: false });
     goHome();
     lastUserRef.current = null;
+    setSession(sessionGeneration());
     setUser(null);
     setStatus('restoring');
   }, [setStatus, closeQuestion]);
@@ -212,6 +217,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (interactive) setTosPending(u.uid);
     noteInviteTokenAtSettle();
     claimPendingInvitationsAndNotify(u);
+    setSession(sessionGeneration());
     setUser(u);
     setStatus('signedIn');
     setRestoreTimedOut(false);
@@ -364,6 +370,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider value={{
       user,
+      session,
       status,
       loading: status === 'restoring',
       firebaseAvailable: isFirebaseAvailable,

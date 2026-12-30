@@ -23,25 +23,30 @@ interface StorageContextValue {
 
 const StorageContext = createContext<StorageContextValue | null>(null);
 
-/** Which driver the account state asks for: none while restoring (I10), the account's once settled, else the browser's. */
-function wantedKey(status: string, uid: string | undefined): string | null {
+/**
+ * Which driver the account state asks for: none while restoring (I10), the account's once settled, else the browser's.
+ * An account driver stops with its session (`firestoreDriver.ts`), so the session is part of the key: the same person
+ * signing in again gets a new one.
+ */
+function wantedKey(status: string, uid: string | undefined, session: number): string | null {
   if (status === 'restoring' && isFirebaseAvailable) return null;
-  return status === 'signedIn' && uid ? `cloud:${uid}` : 'local';
+  return status === 'signedIn' && uid ? `cloud:${session}:${uid}` : 'local';
 }
 
 /**
  * The three driver states (ACCT26, BUILD-SPEC §3, L-22):
  * - Firebase present, the hint present, not yet settled: NO driver. The frame draws, each page shows its own loading
  *   words, the chip shows Restoring.
- * - Settled signed in: `createFirestoreDriver(uid)`.
+ * - Settled signed in: `createFirestoreDriver(uid, session)`.
  * - Signed out, or no hint before settling, or no Firebase: the local driver.
  *
  * The local driver's preferences namespace is always `'local'` (`rp:local:preferences`), never a uid: a signed-in
  * person's settings are the account's. `spert-storage-mode` is not read or written here (R6 keeps it for a rollback).
  */
 export function StorageProvider({ children }: { children: React.ReactNode }) {
-  const { status, user } = useAuth();
-  const want = wantedKey(status, user?.uid);
+  const { status, user, session } = useAuth();
+  const uid = user?.uid;
+  const want = wantedKey(status, uid, session);
   const [current, setCurrent] = useState<{ key: string; driver: StorageDriver } | null>(() => {
     setStorageNamespace('local');
     return want === 'local' ? { key: 'local', driver: createLocalStorageDriver() } : null;
@@ -55,8 +60,8 @@ export function StorageProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     if (current?.key === want) return;
-    setCurrent({ key: want, driver: want === 'local' ? createLocalStorageDriver() : createFirestoreDriver(want.slice(6)) });
-  }, [want]); // eslint-disable-line react-hooks/exhaustive-deps -- `current` is read to skip a needless swap
+    setCurrent({ key: want, driver: want === 'local' || !uid ? createLocalStorageDriver() : createFirestoreDriver(uid, session) });
+  }, [want]); // eslint-disable-line react-hooks/exhaustive-deps -- `want` names the uid and the session; `current` is read to skip a needless swap
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const driver = current && current.key === want ? current.driver : null;

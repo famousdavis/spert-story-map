@@ -28,13 +28,14 @@ import { projectsMembersQuery } from './projectsMembersQuery';
 import { addEntry, applyEntries, buildMaskedWrite, type PrefEntry } from './prefEntries';
 import { callRevokeInvite, callResendInvite } from './callables';
 import { setDebounceFlusher, setPendingPeek, trackWrite } from '../account/writeRegistry';
+import { sessionGeneration } from '../account/sessionEnd';
 
 /**
  * The CURRENT Firestore instance (`getDb()`, read at every call: v0.62.0 replaces it at a sign-out),
  * narrowed from `Firestore | null`: firebase.ts skips initialisation when the env vars are absent.
- * The cloud driver is only constructed once Firebase is configured, so this never throws in practice.
+ * The cloud driver is only constructed once Firebase is configured.
  */
-function requireDb(): Firestore {
+function currentInstance(): Firestore {
   const db = getDb();
   if (!db) throw new Error('Cloud storage unavailable. Please try again.');
   return db;
@@ -116,7 +117,21 @@ const NEVER_SAVED = new Set(['owner', 'members', 'createdAt', '_originRef', '_ch
  */
 const RULES_NO_SAVE_CLEARS = new Set(['product.createdAt', '_changeLog']);
 
-export function createFirestoreDriver(uid: string): StorageDriver {
+/**
+ * The account driver of `uid`, for the account session numbered `session` (the current one unless given). It stops
+ * when that session ends: from then on it sends nothing, registers no write, and its answers are not given
+ * (`stopWithSession`). A new session gets a new driver.
+ */
+export function createFirestoreDriver(uid: string, session: number = sessionGeneration()): StorageDriver {
+  const ended = () => sessionGeneration() !== session;
+  /**
+   * The current instance, for a driver whose session lasts. ⚠️ Every Firestore call and every timer of this driver takes
+   * its instance here, before it registers a write, so none is sent or registered after the end.
+   */
+  function requireDb(): Firestore {
+    if (ended()) throw new Error('This account session has ended.');
+    return currentInstance();
+  }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- subscribers may receive heterogeneous error shapes
   const saveErrorSubs = new Set<(error: any) => void>();
   const productSavedSubs = new Set<(productId: string, updatedAt: string) => void>();
@@ -215,6 +230,7 @@ export function createFirestoreDriver(uid: string): StorageDriver {
   }
 
   function reportProductSaved(productId: string, updatedAt: string): void {
+    if (ended()) return;
     for (const cb of productSavedSubs) {
       try { cb(productId, updatedAt); } catch (err) { console.error('onProductSaved subscriber threw:', err); }
     }
@@ -305,8 +321,9 @@ export function createFirestoreDriver(uid: string): StorageDriver {
       reportProductSaved(product.id, updatedAt);
 
       // Not while the product's Leave is out: it could land after the Leave and be refused. The
-      // baseline stays where it is, so a refused Leave re-sends these at the next save.
-      if (newEntries.length > 0 && !leaving.has(product.id)) {
+      // baseline stays where it is, so a refused Leave re-sends these at the next save. Nor once the session has
+      // ended: `ref` is of the instance this save began on.
+      if (newEntries.length > 0 && !leaving.has(product.id) && !ended()) {
         await trackWrite(
           { kind: 'product', productId: product.id, payload: product },
           updateDoc(ref, { _changeLog: arrayUnion(...newEntries) }),
@@ -747,6 +764,9 @@ export function createFirestoreDriver(uid: string): StorageDriver {
       cb: (product: Product) => void,
       onError?: (error: unknown) => void,
     ) {
+      // Called from an effect, so it must not throw: once the session has ended, or with no instance, there is
+      // nothing to listen to.
+      if (ended() || !getDb()) return () => {};
       const ref = doc(requireDb(), PROJECTS_COL, id);
       const rawUnsubscribe = onSnapshot(
         ref,
@@ -786,6 +806,7 @@ export function createFirestoreDriver(uid: string): StorageDriver {
           // Route to per-call onError (Pass 5 permission-denied path) when
           // provided; otherwise fall back to the save-error banner.
           const report = () => {
+            if (ended()) return;
             if (onError) {
               onError(error);
             } else {
@@ -1006,5 +1027,37 @@ export function createFirestoreDriver(uid: string): StorageDriver {
   // A sign-out's flush hands this driver's waiting save to the SDK first (writeRegistry.ts).
   setDebounceFlusher(() => driver.flushPendingSaves());
   setPendingPeek(() => productPending);
+  return stopWithSession(driver, ended);
+}
+
+/** The driver's methods that answer after a wait. The others return at once, and only start a timer or nothing. */
+const ANSWERING = [
+  'loadProductIndex', 'loadProduct', 'createProduct', 'saveProductImmediate', 'replaceProduct', 'deleteProduct', 'loadPreferences',
+  'removeCollaborator', 'changeCollaboratorRole', 'leaveProduct', 'listPendingInvites', 'revokeInvite', 'resendInvite',
+] as const;
+
+/** What a caller gets once the session has ended: a promise that never settles, so nothing it would do next runs. */
+const noAnswer = () => new Promise<never>(() => {});
+
+/**
+ * Gives `driver`'s answers only while its session lasts, made or refused. ⚠️ No answer, not an error: a caller's
+ * `catch` shows a message. Whatever waits for one goes with its page, which starts afresh or closes at the same end.
+ */
+function stopWithSession<D extends StorageDriver>(driver: D, ended: () => boolean): D {
+  for (const name of ANSWERING) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- one wrapper for methods of different shapes
+    const call = (driver[name] as (...args: any[]) => Promise<unknown>).bind(driver);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as above
+    (driver as any)[name] = async (...args: unknown[]) => {
+      if (ended()) return noAnswer();
+      try {
+        const answer = await call(...args);
+        return ended() ? noAnswer() : answer;
+      } catch (e) {
+        if (ended()) return noAnswer();
+        throw e;
+      }
+    };
+  }
   return driver;
 }
