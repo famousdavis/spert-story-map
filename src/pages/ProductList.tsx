@@ -436,8 +436,9 @@ export default function ProductList({ onWindowOpen, focusNewProduct = false }: P
     if (product) await exportProduct(product, driver, driver.getWorkspaceId());
   };
 
-  // `ProductsPage` starts this page afresh when an account session ends; a window open then takes focus with it.
-  const windowOpen = !!(dialog || deleteTarget || leave.target || shareTarget);
+  // `ProductsPage` starts this page afresh when an account session ends; a window open then takes focus with it, and so
+  // do an import preview and a tile's colors.
+  const windowOpen = !!(dialog || deleteTarget || leave.target || shareTarget || archive.colorOpenFor) || importPhase.tag === 'preview';
   useEffect(() => {
     if (focusNewProduct && document.activeElement === document.body) newProjectRef.current?.focus();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, at this page's start

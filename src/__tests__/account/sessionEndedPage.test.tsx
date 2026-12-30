@@ -208,6 +208,7 @@ describe('what is open on the Products page closes when the session ends', () =>
     act(() => { screen.getByRole('button', { name }).focus(); });
     await press(name);
   };
+  const tileColor = () => screen.getByRole('button', { name: /^Tile color for Ana product/ }).getAttribute('aria-label') ?? '';
   const open: Record<string, { run: () => Promise<void>; title: string }> = {
     Share: { run: () => clickOn('Share Ana product'), title: 'Share' },
     Edit: { run: () => clickOn('Edit Ana product'), title: 'Edit Product' },
@@ -230,6 +231,27 @@ describe('what is open on the Products page closes when the session ends', () =>
       expect(windows()).toEqual([]);
     });
   }
+
+  const newProduct = () => screen.getByRole('button', { name: 'New Product' });
+  it('an import preview, and focus goes to New Product', async () => {
+    await setUp(h);
+    await chooseFile(importFile([['imp-1', 'Imported one']]));
+    expect(preview()?.contains(document.activeElement)).toBe(true);
+    await signedOutElsewhere(h);
+    expect(preview()).toBeNull();
+    expect(document.activeElement).toBe(newProduct());
+  });
+
+  it("a tile's colors, and focus goes to New Product", async () => {
+    await setUp(h);
+    await clickOn(tileColor());
+    await settle(h, 1);
+    expect(windows()).toHaveLength(1);
+    expect(screen.getByRole('dialog', { name: 'Tile color' }).contains(document.activeElement)).toBe(true);
+    await signedOutElsewhere(h);
+    expect(windows()).toEqual([]);
+    expect(document.activeElement).toBe(newProduct());
+  });
 
   it('at a change of person, at once: not only when the sign-in that follows has been checked', async () => {
     await setUp(h);
