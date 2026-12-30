@@ -6,6 +6,7 @@ import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useParams, useLocation, Outlet, useNavigate } from 'react-router-dom';
 import { useProduct } from '../../hooks/useProduct';
+import { useAuth } from '../../lib/AuthProvider';
 import { useStorage } from '../../lib/StorageProvider';
 import { formatRelativeTime } from '../../lib/formatDate';
 import { framePlace } from '../../lib/framePlace';
@@ -42,6 +43,7 @@ export default function ProductLayout() {
   const { productId } = useParams();
   const { product, loading, unreachable, retryLoad, lastSaved, updateProduct, undo, redo } = useProduct(productId);
   const { driver, mode } = useStorage();
+  const { session } = useAuth();
   // Signed in and settled (`mode` is 'cloud' exactly then, v0.62.0).
   const signedIn = mode === 'cloud';
   const navigate = useNavigate();
@@ -52,7 +54,7 @@ export default function ProductLayout() {
   // Called before the null-check early returns below so the Rules of Hooks
   // hold (product may be null during initial load).
   const { sessionState, startSession, stopSession, changePermissions, dismissNotice } =
-    useAiConnectivity(product, updateProduct);
+    useAiConnectivity(product, updateProduct, session);
   const [showAiConsent, setShowAiConsent] = useState(false);
   const [showAiPanel, setShowAiPanel] = useState(false);
 

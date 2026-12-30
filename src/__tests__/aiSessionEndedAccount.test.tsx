@@ -7,7 +7,8 @@
 /**
  * Connect AI and the end of an account session: a start that is answered after the end stores no consent and no
  * record, goes live nowhere and leaves no listener, lock or upload; a session it made meanwhile is ended. A Read Mode
- * change answered after the end stores nothing. In a session that lasts, both work as before.
+ * change answered after the end stores nothing. On a page whose account session has ended Connect AI does nothing:
+ * no upload, no sign of life, no start and no change. In a session that lasts, all of it works as before.
  */
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('firebase/firestore', async () => (await import('./fixtures/aiSessionStartRecorder')).recordingFirestoreMock);
@@ -17,11 +18,12 @@ vi.mock('../lib/firebase', () => ({
 }));
 import { act } from '@testing-library/react';
 import { server } from './fixtures/aiSessionFake';
+import { calls } from './fixtures/aiSessionStartRecorder';
 import {
   consent, flush, locks, mk, openTab, record, setRecord, setUpEachTest, sid, snapshotDeletes, start, startBehind, type Tab,
 } from './fixtures/aiSessionStartHarness';
 import { endAiSessionForSignOut } from '../lib/aiSessionTeardown';
-import { endSession } from '../account/sessionEnd';
+import { endSession, sessionGeneration } from '../account/sessionEnd';
 import { AI_CONSENT_KEY, AI_CONSENT_VERSION } from '../lib/aiConstants';
 
 setUpEachTest();
@@ -155,4 +157,88 @@ it("Read Mode turned off and the product's page left before the answer: the copy
   await act(async () => { free(); await p; });
   expect(consent()?.read).toBe(false);
   expect(snapshotDeletes(live)).toBe(before + 1);
+});
+
+describe('Connect AI on a page whose account session has ended, the page still shown', () => {
+  /** What the page sends from now on: `updateDoc`, `setDoc snapshot current`, ... */
+  const sent = () => calls.log.filter(c => c.kind !== 'onSnapshot' && c.kind !== 'getDoc').map(c => [c.kind, ...c.segs.slice(2)].join(' '));
+  const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  /** A page live with Read Mode on; then the end, or (the control) none. */
+  async function live(ends: boolean) {
+    const t = openTab(store(), 'A');
+    await start(t, true);
+    expect(sid(t)).not.toBeNull();
+    calls.log = [];
+    if (ends) act(() => { endSession(); });
+    return t;
+  }
+
+  for (const ends of [true, false]) {
+    const told = ends ? '' : 'control, in a session that lasts: ';
+    it(`${told}the copy waiting out its 2 seconds is ${ends ? 'not ' : ''}uploaded`, async () => {
+      await live(ends);
+      await pass(3_000);
+      expect(sent()).toEqual(ends ? [] : ['setDoc snapshot current']);
+      expect(server.snapshotWrites).toHaveLength(ends ? 0 : 1);
+    });
+
+    it(`${told}the write every 30 seconds is ${ends ? 'not ' : ''}made`, async () => {
+      await live(ends);
+      await pass(3_000);
+      calls.log = [];
+      await pass(30_000);
+      expect(sent()).toEqual(ends ? [] : ['updateDoc']);
+    });
+
+    it(`${told}coming back to the tab writes ${ends ? 'nothing' : 'once'}`, async () => {
+      await live(ends);
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(sent()).toEqual(ends ? [] : ['updateDoc']);
+    });
+  }
+
+  it('a start is refused: nothing is stored and nothing is made', async () => {
+    const t = openTab(store(), 'A');
+    act(() => { endSession(); });
+    expect(await start(t, true)).toBe(false);
+    await later();
+    nothingLeft();
+    expect(sent()).toEqual([]);
+  });
+
+  it('a start on a recorded session reads nothing, and leaves its record alone', async () => {
+    server.seed('old', { openProductId: 'A', consentRead: true });
+    setRecord('A', 'old', 'Alpha');
+    const t = openTab(store(), 'A');
+    act(() => { endSession(); });
+    expect(await start(t, true)).toBe(false);
+    expect(calls.log).toEqual([]);
+    expect(consent()).toBeNull();
+    expect(record('A')?.sessionId).toBe('old');
+  });
+
+  it('a Read Mode change sends and stores nothing, and shows no error', async () => {
+    const t = await live(true);
+    let answer: boolean | null = null;
+    await act(async () => { answer = await t.result.current.ai.changePermissions(false); });
+    expect(answer).toBe(true);
+    expect(sent()).toEqual([]);
+    expect(consent()?.read).toBe(true);
+  });
+
+  it('the page keeps the session it was opened in, also when the next one is shown before the page goes', async () => {
+    const t = await live(true);
+    act(() => { t.result.current.showSession(sessionGeneration()); });
+    await pass(33_000);
+    expect(sent()).toEqual([]);
+    expect(await start(t, true)).toBe(false);
+  });
+
+  it('a page opened after the end, while it still shows the session that ended, starts nothing', async () => {
+    const ended = sessionGeneration();
+    endSession();
+    const t = openTab(store(), 'A', ended);
+    expect(await start(t, true)).toBe(false);
+    nothingLeft();
+  });
 });

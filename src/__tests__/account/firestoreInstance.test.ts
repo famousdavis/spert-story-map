@@ -40,6 +40,7 @@ import { createFirestoreDriver } from '../../lib/firestoreDriver';
 import { readTosAcceptance, writeTosAcceptanceOrThrow } from '../../lib/tosHelpers';
 import { endAiSessionForSignOut } from '../../lib/aiSessionTeardown';
 import { writeSessionRecord } from '../../lib/aiSessionRecords';
+import { sessionGeneration } from '../../account/sessionEnd';
 import { flush, reset } from '../../account/writeRegistry';
 // Loaded with the file, BEFORE any replace: a module that kept the instance it saw at load would use a terminated one.
 import { useAiConnectivity } from '../../hooks/useAiConnectivity';
@@ -130,7 +131,7 @@ describe("Connect AI's browser writes after a replace (R4)", () => {
     h.uses.length = 0;
     h.callables.length = 0;
     const p = product('p-ai');
-    const { result, unmount } = renderHook(() => useAiConnectivity(p, () => {}));
+    const { result, unmount } = renderHook(() => useAiConnectivity(p, () => {}, sessionGeneration()));
     let ok = false;
     await act(async () => { ok = await result.current.startSession(true); });
     expect(ok).toBe(true);

@@ -73,10 +73,19 @@ export interface UseAiConnectivityResult {
 }
 
 // ── Hook ────────────────────────────────────────────────────────────────────
+/**
+ * `session`: the account session the page is in (`useAuth().session`). Connect AI works for the one the page opened in
+ * and stops when it ends: no upload, no heartbeat, no start and no Read Mode change after that.
+ */
 export function useAiConnectivity(
   product: Product | null,
   updateProduct: (updater: ProductUpdater) => void,
+  session: number,
 ): UseAiConnectivityResult {
+  // ⚠️ Kept from the page's opening: the page can show the next session's number just before it goes. And never
+  // `sessionGeneration()` here: from a session's end until its page goes, that is already the next session's.
+  const [account] = useState(session);
+  const accountOver = useCallback(() => sessionGeneration() !== account, [account]);
   const [sessionState, setSessionState] = useState<AiSessionState>({
     sessionActive: false, aiConnected: false, consentRead: false, sessionId: null, boundProductId: null, notice: null, codeUse: null,
   });
@@ -144,7 +153,7 @@ export function useAiConnectivity(
   const writeSnapshot = useCallback(() => {
     // The current instance, read here at the moment of use (v0.62.0 replaces it at a sign-out).
     const db = getDb();
-    if (!db || !productRef.current || !activeSessionIdRef.current) return;
+    if (accountOver() || !db || !productRef.current || !activeSessionIdRef.current) return;
     if (!consentReadRef.current) return; // single gate
     const sessionId = activeSessionIdRef.current;
     const p = productRef.current;
@@ -164,7 +173,7 @@ export function useAiConnectivity(
     setDoc(doc(db, SESSIONS_COL, sessionId, 'snapshot', 'current'),
       { product: snapshot, updatedAt: serverTimestamp(), expiresAt: exp },
     ).catch(err => console.error('[AI] Snapshot write failed:', err));
-  }, []);
+  }, [accountOver]);
 
   const scheduleSnapshot = useCallback(() => {
     if (snapshotTimerRef.current) clearTimeout(snapshotTimerRef.current);
@@ -425,7 +434,7 @@ export function useAiConnectivity(
     if (heartbeatRef.current) clearInterval(heartbeatRef.current);
     const fire = async () => {
       const db = getDb();
-      if (!db || activeSessionIdRef.current !== sessionId) return;
+      if (accountOver() || !db || activeSessionIdRef.current !== sessionId) return;
       try {
         await updateDoc(doc(db, SESSIONS_COL, sessionId), {
           browserConnectedAt: serverTimestamp(),
@@ -445,12 +454,12 @@ export function useAiConnectivity(
     };
     fire();
     heartbeatRef.current = setInterval(fire, 30_000);
-  }, []);
+  }, [accountOver]);
 
   useEffect(() => {
     const onVisible = () => {
       const db = getDb();
-      if (!document.hidden && activeSessionIdRef.current && db) {
+      if (!accountOver() && !document.hidden && activeSessionIdRef.current && db) {
         updateDoc(doc(db, SESSIONS_COL, activeSessionIdRef.current), {
           browserConnectedAt: serverTimestamp(), openProductId: boundIdRef.current, // B15 R-6
         }).catch(() => {});
@@ -458,7 +467,7 @@ export function useAiConnectivity(
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, []);
+  }, [accountOver]);
 
   // B15: keep the bound product's recorded name current while its session is live.
   useEffect(() => {
@@ -572,15 +581,15 @@ export function useAiConnectivity(
   // live end the other recorded sessions no other tab is using (R-3), naming the
   // earlier product in one line (R-4). If the open product changes during any
   // await, nothing goes live (R-9); a doc already created stays recorded. If the account session
-  // ends during any await, nothing is stored or made after it, and a doc already created is ended.
+  // has ended, nothing starts; if it ends during any await, no consent and no record is stored
+  // after it, and a doc whose create is answered after it is ended.
   const startSession = useCallback(async (consentRead: boolean): Promise<boolean> => {
-    if (!getDb() || !isFirebaseAvailable || !product) return false;
+    if (accountOver() || !getDb() || !isFirebaseAvailable || !product) return false;
     if (startSessionInFlightRef.current) return false;
     startSessionInFlightRef.current = true;
     const openId = product.id;
     const openName = product.name;
-    const account = sessionGeneration();
-    const stillOpen = () => productRef.current?.id === openId && sessionGeneration() === account;
+    const stillOpen = () => productRef.current?.id === openId && !accountOver();
     try {
       const exp = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
       const record = readSessionRecord(openId);
@@ -608,7 +617,7 @@ export function useAiConnectivity(
     } finally {
       startSessionInFlightRef.current = false;
     }
-  }, [product, createAndGoLive]);
+  }, [product, createAndGoLive, account, accountOver]);
 
   // ── Stop session (Disconnect) ─────────────────────────────────────────────────
   // B15 R-11: ends this tab's live session only, never a stored one; consent is
@@ -635,14 +644,15 @@ export function useAiConnectivity(
   }, []);
 
   // ── Change permissions ───────────────────────────────────────────────────────
-  // An answer that comes after the account session has ended stores nothing, and
-  // reports no failure: true. The session is the one this was pressed for, also
+  // Once the account session has ended a change sends nothing, and an answer that
+  // comes after the end stores nothing in the browser; neither reports a failure:
+  // true. The session is the one this was pressed for, also
   // when the product's page has been left meanwhile.
   const changePermissions = useCallback(async (consentRead: boolean): Promise<boolean> => {
+    if (accountOver()) return true;
     const db = getDb();
     const sessionId = activeSessionIdRef.current;
     if (!db || !sessionId) return false;
-    const account = sessionGeneration();
     let made = true;
     try {
       await updateDoc(doc(db, SESSIONS_COL, sessionId), {
@@ -652,7 +662,7 @@ export function useAiConnectivity(
       console.error('[AI] Failed to update consentRead:', err);
       made = false;
     }
-    if (sessionGeneration() !== account) return true;
+    if (accountOver()) return true;
     if (!made) return false;
     const prev = safeParseConsent(localStorage.getItem(AI_CONSENT_KEY)) ?? {};
     localStorage.setItem(AI_CONSENT_KEY, JSON.stringify({ ...prev, read: consentRead }));
@@ -667,7 +677,7 @@ export function useAiConnectivity(
       }
     }
     return true;
-  }, [scheduleSnapshot]);
+  }, [scheduleSnapshot, accountOver]);
 
   useEffect(() => { return () => localTeardown(); }, [localTeardown]);
 

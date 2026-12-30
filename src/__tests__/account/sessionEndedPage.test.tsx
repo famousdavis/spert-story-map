@@ -403,6 +403,65 @@ describe('while the Connect AI session is being ended, the page of the ended ses
     });
   }
 
+  const connectAi = () => screen.getByRole('button', { name: 'Connect AI' });
+  const aiWrites = (from: number) => h.fs.writeLog.slice(from).filter(w => w.path.startsWith('anonymous_sessions'));
+  /** Connect AI pressed, and Connect in the window that opens. */
+  async function connect(): Promise<void> {
+    await act(async () => { fireEvent.click(connectAi()); });
+    await press('Connect', dialog());
+    await wait(50);
+  }
+  const notStarted = 'Could not start the AI session. Check your connection and try again.';
+
+  it('Connect AI pressed then makes and stores nothing, and says that it could not start', async () => {
+    await setUp(h);
+    await openSettingsTab(h);
+    const finish = slowConnectAiEnd(h);
+    await act(async () => { emitAuth(h, BEN); });
+    await wait(20);
+    const from = h.fs.writeLog.length;
+    await connect();
+    expect(dialog().textContent).toContain(notStarted);
+    expect(aiWrites(from)).toEqual([]);
+    expect(Object.keys(localStorage).filter(k => k.startsWith('spert_ai_'))).toEqual([]);
+    await finish();
+    expect(chipName()).toBe(asBen);
+    expect(windows()).toEqual([]);
+    expect(Object.keys(localStorage).filter(k => k.startsWith('spert_ai_'))).toEqual([]);
+  });
+
+  it('a product opened then offers no Connect AI', async () => {
+    await setUp(h);
+    const finish = slowConnectAiEnd(h);
+    await act(async () => { emitAuth(h, BEN); });
+    await wait(20);
+    const from = h.fs.writeLog.length;
+    await press(/^Open Structure for Ana product/);
+    await wait(20);
+    expect(document.querySelector('main')?.textContent).toContain('Loading...');
+    expect(connectAi().getAttribute('aria-disabled')).toBe('true');
+    await act(async () => { fireEvent.click(connectAi()); });
+    await wait(20);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(aiWrites(from)).toEqual([]);
+    await finish();
+  });
+
+  it('control: once the next session has settled, Connect AI starts on a product opened in it', async () => {
+    await setUp(h);
+    await openSettingsTab(h);
+    const finish = slowConnectAiEnd(h);
+    await act(async () => { emitAuth(h, BEN); });
+    await finish();
+    expect(chipName()).toBe(asBen);
+    const from = h.fs.writeLog.length;
+    await press(/^Open Structure for Ben shared/);
+    await settle(h);
+    await connect();
+    expect(aiWrites(from).map(w => `${w.kind}: ${w.outcome}`)[0]).toBe('create: ok');
+    expect(document.body.textContent).not.toContain(notStarted);
+  });
+
   it('an edit typed then is not sent, and the page says that it may not have saved', async () => {
     await setUp(h);
     await openSettingsTab(h);

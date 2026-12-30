@@ -51,7 +51,7 @@ function useTab(store: Store, initial: string | null) {
       return next;
     });
   }, [store]);
-  const ai = useAiConnectivity(product, updateProduct);
+  const ai = useAiConnectivity(product, updateProduct, 0);
   return { ai, open: (id: string | null) => setProduct(id ? store[id] ?? null : null) };
 }
 type Tab = { current: ReturnType<typeof useTab> };
