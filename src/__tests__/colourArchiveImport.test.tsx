@@ -155,7 +155,7 @@ describe('R84 on Settings → Data', () => {
     seedLocal([makeProject({ id: 'p-A', name: 'Alpha' })]);
     setPrefs(prefs);
     const product = req(await driver.loadProduct('p-A'), 'product');
-    render(<DataSection product={product} driver={driver} updateProduct={() => {}} />);
+    render(<DataSection product={product} driver={driver} updateProduct={() => {}} session={0} />);
     beforeUpload();
     await userEvent.upload(fileInput(), fileOf({ ...product, id: fileId ?? product.id, name: 'Alpha 2' }));
     await userEvent.click(await screen.findByRole('button', { name: /replace all data/i }));

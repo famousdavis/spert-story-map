@@ -19,9 +19,13 @@ interface DataSectionProps {
   driver: StorageDriver;
   /** Updates in-memory product state after a successful replace (replaces window.location.reload). */
   updateProduct: (updater: ProductUpdater, options?: UpdateOptions) => void;
+  /** The account session the page is in (`useAuth().session`). */
+  session: number;
 }
 
-export default function DataSection({ product, driver, updateProduct }: DataSectionProps) {
+export default function DataSection({ product, driver, updateProduct, session }: DataSectionProps) {
+  // Kept from the page's opening, as in `useAiConnectivity`: the page can show the next session's just before it goes.
+  const [account] = useState(session);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importConfirm, setImportConfirm] = useState<Product | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
@@ -145,7 +149,7 @@ export default function DataSection({ product, driver, updateProduct }: DataSect
   const handleExcelExport = async () => {
     setIsExporting(true);
     try {
-      await downloadExcelExport(product);
+      await downloadExcelExport(product, account);
     } finally {
       setIsExporting(false);
     }

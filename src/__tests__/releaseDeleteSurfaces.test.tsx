@@ -21,6 +21,7 @@ import { entry, makeProduct, makeRib, ribOf } from './fixtures/progressIntegrity
  */
 
 vi.mock('../lib/StorageProvider', () => ({ useStorage: () => ({ driver: null, mode: 'local', storageReady: true }) }));
+vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ session: 0 }) }));
 vi.mock('../components/settings/SharingSection', () => ({ default: () => null }));
 
 afterEach(cleanup);

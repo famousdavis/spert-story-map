@@ -64,7 +64,7 @@ function makeDriver(overrides: Partial<StorageDriver> = {}): StorageDriver {
 
 function renderDataSection(product: Product, driver: StorageDriver) {
   const updateProduct = vi.fn();
-  render(<DataSection product={product} driver={driver} updateProduct={updateProduct} />);
+  render(<DataSection product={product} driver={driver} updateProduct={updateProduct} session={0} />);
   return { updateProduct };
 }
 
@@ -144,7 +144,7 @@ describe('DataSection — single product replace', () => {
     async function replaceFromFile(file: Record<string, unknown>): Promise<void> {
       const driver = createLocalStorageDriver();
       const product = (await driver.loadProduct(ID))!;
-      render(<DataSection product={product} driver={driver} updateProduct={next => { void driver.saveProduct(next as Product); }} />);
+      render(<DataSection product={product} driver={driver} updateProduct={next => { void driver.saveProduct(next as Product); }} session={0} />);
 
       const { createdAt: _c, _originRef: _o, ...base } = makeProduct(ID, 'From the file');
       await pickFile(JSON.stringify({ ...base, ...file }));

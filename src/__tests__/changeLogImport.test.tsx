@@ -106,7 +106,7 @@ describe('Data section import (replace) keeps origin entries at every length', (
       await driver.createProduct(current);
       handed.length = 0;
       const updateProduct = vi.fn();
-      render(<DataSection product={current} driver={driver} updateProduct={updateProduct} />);
+      render(<DataSection product={current} driver={driver} updateProduct={updateProduct} session={0} />);
       await pickFile(JSON.stringify(fileProduct('other-id', 'From file', count)));
       await userEvent.click(await screen.findByRole('button', { name: /replace all data/i }));
       await waitFor(() => expect(updateProduct).toHaveBeenCalled());

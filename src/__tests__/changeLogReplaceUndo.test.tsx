@@ -63,7 +63,7 @@ function Host({ driver }: { driver: StorageDriver }) {
   if (!product) return null;
   return (
     <>
-      <DataSection product={product} driver={driver} updateProduct={updateProduct} />
+      <DataSection product={product} driver={driver} updateProduct={updateProduct} session={0} />
       <Routes>
         <Route element={<Outlet context={{ product, updateProduct, undo, redo }} />}>
           <Route path="*" element={<StoryMapView />} />

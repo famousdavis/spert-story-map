@@ -78,7 +78,7 @@ function Host({ driver }: { driver: StorageDriver }) {
   const { product, updateProduct } = useProduct('p1');
   useEffect(() => { bridge.product = product; bridge.update = updateProduct; });
   if (!product) return null;
-  return <DataSection product={product} driver={driver} updateProduct={updateProduct} />;
+  return <DataSection product={product} driver={driver} updateProduct={updateProduct} session={0} />;
 }
 
 beforeEach(() => {

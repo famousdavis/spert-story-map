@@ -57,7 +57,7 @@ function withSizedReleases(n: number): Product {
 }
 
 function show(p: Product) {
-  render(<DataSection product={p} driver={createLocalStorageDriver()} updateProduct={vi.fn()} />);
+  render(<DataSection product={p} driver={createLocalStorageDriver()} updateProduct={vi.fn()} session={0} />);
 }
 
 const send = () => userEvent.click(screen.getByRole('button', { name: 'Send to SPERT Forecaster' }));
