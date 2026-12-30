@@ -58,7 +58,8 @@ export async function readTosAcceptance(uid: string): Promise<TosReadResult> {
  * - If doc exists but tosVersion differs: write updated fields WITHOUT appId
  *   (preserves the first-acceptance app).
  * - If doc exists and tosVersion matches: skip write, just cache locally.
- * Idempotent. No Firestore (or no uid) writes nothing and resolves.
+ * Idempotent. With no uid it writes nothing and resolves; with no Firestore it throws, so that an acceptance still
+ * owed stays owed.
  * The acceptance is cached only while the session that started the write is current (review -06): one that resolves
  * after a sign-out removed the acceptance would otherwise store it again for the next person on this browser.
  */
@@ -66,7 +67,8 @@ export async function writeTosAcceptanceOrThrow(uid: string, authProvider: strin
   const gen = sessionGeneration();
   const cacheIfCurrent = () => { if (sessionGeneration() === gen) cacheTosAcceptance(); };
   const db = getDb();
-  if (!db || !uid) return;
+  if (!uid) return;
+  if (!db) throw new Error('Cloud storage unavailable.');
   const ref = doc(db, USERS_COLLECTION, uid);
   const snap = await getDoc(ref);
   const exists = snap.exists();

@@ -33,12 +33,23 @@ const app: FirebaseApp | null = isFirebaseConfigured
 // memoryLocalCache avoids stale security rule decisions that persist in IndexedDB
 // and cause "Missing or insufficient permissions" errors after rules change.
 // See ARCHITECTURE.md §21.5.
-const newInstance = (a: FirebaseApp): Firestore => initializeFirestore(a, { localCache: memoryLocalCache() });
+const makeInstance = (a: FirebaseApp): Firestore => initializeFirestore(a, { localCache: memoryLocalCache() });
 
-let currentDb: Firestore | null = app ? newInstance(app) : null;
+let currentDb: Firestore | null = app ? makeInstance(app) : null;
+
+/** A new instance at a sign-out, or null (logged) when none can be made: the sign-out goes on either way. */
+function newInstance(a: FirebaseApp): Firestore | null {
+  try {
+    return makeInstance(a);
+  } catch (e) {
+    console.error('[spert-account] no new Firestore instance could be made; reload the page:', e instanceof Error ? e.message : 'unknown');
+    return null;
+  }
+}
 
 /**
- * The CURRENT Firestore instance (v0.62.0, ACCT26 R4), or null when Firebase is not configured.
+ * The CURRENT Firestore instance (v0.62.0, ACCT26 R4), or null: when Firebase is not configured, and from a sign-out
+ * that could not make a new one until the page is reloaded.
  *
  * ⚠️ Read it at the moment of use, every time, and never keep the result: `replaceFirestoreInstance`
  * swaps it at a sign-out and at a change of person, and the old one then refuses every call with

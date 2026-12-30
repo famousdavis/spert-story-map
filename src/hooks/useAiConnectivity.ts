@@ -33,8 +33,8 @@ import { classifyOwnRecord, resumeSessionDoc, createInSession, recordCreatedAt, 
 
 /**
  * The CURRENT Firestore instance, read at each use and never held across an await (v0.62.0: a sign-out replaces it,
- * and the old one refuses every call). Throws only when Firebase is not configured, which `startSession` has ruled
- * out before calling this and which does not change while the page runs.
+ * and the old one refuses every call). Throws when there is none, which `startSession` has ruled out before calling
+ * this: it stays so while the account session lasts, and a start stops with that.
  */
 function dbNow(): Firestore {
   const db = getDb();
