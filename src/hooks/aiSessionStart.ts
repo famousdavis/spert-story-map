@@ -85,8 +85,8 @@ export async function resumeSessionDoc(
       removeSessionRecord(openId, sessionId);
       return { ...plan, sessionId: crypto.randomUUID(), prevConsentRead: null, createdAt: null, tokenHash: null };
     } else if (prevConsentRead && !consentRead) {
-      // Turning Read off failed for a moment. ⚠️ The stored choice stays off, whatever
-      // the server still holds: the next start takes it from here, and turns Read off then.
+      // Turning Read off was refused for another reason. ⚠️ The stored choice stays off, whatever
+      // the server still holds: the next start takes it from here, and tries to turn Read off again.
       localStorage.setItem(AI_CONSENT_KEY, JSON.stringify({
         version: AI_CONSENT_VERSION, date: new Date().toISOString(), write: true, read: false,
       }));
@@ -122,7 +122,7 @@ export async function createSessionDoc(
 
 /**
  * S4 in the account session numbered `account`: true when the doc is made and that session is still the current one.
- * A doc made after it ended is ended too, and never recorded.
+ * A doc whose create is answered after it ended is ended too, and never recorded.
  */
 export async function createInSession(
   database: Firestore, sessionId: string, openId: string, consentRead: boolean, exp: Date, account: number,

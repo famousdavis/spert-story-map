@@ -31,7 +31,7 @@ describe('the failure paths', () => {
   it('a failed Read → off resume keeps Read off as the stored choice, deletes the snapshot, logs, and stops', async () => {
     const store = { A: mk('A', 'Alpha') };
     const s = await sessionLeftInA(store, true);
-    server.failUpdate = 'unavailable';
+    server.failUpdate = 'failed-precondition';
     const t = openTab(store, 'A');
     expect(await start(t, false)).toBe(false);
     expect(consent()).toMatchObject({ version: 2, write: true, read: false });
@@ -45,7 +45,7 @@ describe('the failure paths', () => {
   it('a resume write that fails for another reason is logged, and the same session goes live', async () => {
     const store = { A: mk('A', 'Alpha') };
     const s = await sessionLeftInA(store, false);
-    server.failUpdate = 'unavailable';
+    server.failUpdate = 'failed-precondition';
     const t = openTab(store, 'A');
     expect(await start(t, false)).toBe(true);
     expect(t.result.current.ai.sessionState).toMatchObject({ sessionActive: true, sessionId: s });
@@ -56,7 +56,7 @@ describe('the failure paths', () => {
   it('a resume write that fails for another reason keeps the requested consent', async () => {
     const store = { A: mk('A', 'Alpha') };
     await sessionLeftInA(store, false);
-    server.failUpdate = 'unavailable';
+    server.failUpdate = 'failed-precondition';
     const t = openTab(store, 'A');
     expect(await start(t, false)).toBe(true);
     expect(consent()).toMatchObject({ version: 2, write: true, read: false });
@@ -118,7 +118,7 @@ describe('the failure paths', () => {
   it('after a start stopped by a failed Read → off downgrade, the next start runs and resumes the same session', async () => {
     const store = { A: mk('A', 'Alpha') };
     const s = await sessionLeftInA(store, true);
-    server.failUpdate = 'unavailable';
+    server.failUpdate = 'failed-precondition';
     const t = openTab(store, 'A');
     expect(await start(t, false)).toBe(false);
     server.failUpdate = null;

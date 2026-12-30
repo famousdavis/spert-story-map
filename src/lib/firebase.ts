@@ -48,7 +48,7 @@ function newInstance(a: FirebaseApp): Firestore | null {
 }
 
 /**
- * The CURRENT Firestore instance (v0.62.0, ACCT26 R4), or null: when Firebase is not configured, and from a sign-out
+ * The CURRENT Firestore instance, or null: when Firebase is not configured, and from a sign-out
  * that could not make a new one until the page is reloaded.
  *
  * ⚠️ Read it at the moment of use, every time, and never keep the result: `replaceFirestoreInstance`

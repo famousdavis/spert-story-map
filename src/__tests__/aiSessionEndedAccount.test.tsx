@@ -6,9 +6,9 @@
 
 /**
  * Connect AI and the end of an account session: a start that is answered after the end stores no consent and no
- * record, goes live nowhere and leaves no listener, lock or upload; a session it made meanwhile is ended. A Read Mode
- * change answered after the end stores nothing. On a page whose account session has ended Connect AI does nothing:
- * no upload, no sign of life, no start and no change. In a session that lasts, all of it works as before.
+ * record, goes live nowhere and leaves no listener, lock or upload; a session whose create is answered then is ended. A Read Mode
+ * change answered after the end stores nothing. On a page whose account session has ended there is no upload, no sign
+ * of life, no start and no Read Mode change. In a session that lasts, all of it works as before.
  */
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('firebase/firestore', async () => (await import('./fixtures/aiSessionStartRecorder')).recordingFirestoreMock);
@@ -23,6 +23,7 @@ import {
   consent, flush, locks, mk, openTab, record, setRecord, setUpEachTest, sid, snapshotDeletes, start, startBehind, type Tab,
 } from './fixtures/aiSessionStartHarness';
 import { endAiSessionForSignOut } from '../lib/aiSessionTeardown';
+import { endUnrecordedSession } from '../hooks/aiSessionSwitch';
 import { endSession, sessionGeneration } from '../account/sessionEnd';
 import { AI_CONSENT_KEY, AI_CONSENT_VERSION } from '../lib/aiConstants';
 
@@ -89,7 +90,22 @@ describe('a start answered after the account session ended', () => {
     expect(JSON.parse(localStorage.getItem('spert_ai_end_pending') ?? '[]')).toEqual([made]);
   });
 
-  for (const code of ['not-found', 'unavailable'] as const) {
+  // A Firestore instance that is ended before a create's answer has come never gives one. The gate that stays shut
+  // stands for that; the stand-in's own instance is never ended.
+  it('at its create, with no answer at all: no consent and no record is left, only its place in the queue', async () => {
+    const t = openTab(store(), 'A');
+    server.createGate = new Promise<void>(() => {});
+    await act(async () => { void t.result.current.ai.startSession(true); });
+    await flush();
+    await signOut(t);
+    await later();
+    expect(consent()).toBeNull();
+    expect(record('A')).toBeNull();
+    expect(server.teardownCalls).toEqual([]);
+    expect(Object.keys(localStorage).map(k => k.replace(/:.*/, ''))).toEqual(['spert_ai_last_seq']);
+  });
+
+  for (const code of ['not-found', 'failed-precondition'] as const) {
     it(`at its resume, refused with ${code}: nothing is stored and nothing is made`, async () => {
       server.seed('old', { openProductId: 'A', consentRead: true });
       setRecord('A', 'old', 'Alpha');
@@ -240,5 +256,14 @@ describe('Connect AI on a page whose account session has ended, the page still s
     const t = openTab(store(), 'A', ended);
     expect(await start(t, true)).toBe(false);
     nothingLeft();
+  });
+});
+
+describe('endUnrecordedSession', () => {
+  it("takes the session's place in its queue out of the browser", async () => {
+    localStorage.setItem('spert_ai_last_seq:made-late', '4');
+    endUnrecordedSession('made-late');
+    expect(localStorage.getItem('spert_ai_last_seq:made-late')).toBeNull();
+    await later();
   });
 });

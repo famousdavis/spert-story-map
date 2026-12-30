@@ -5,8 +5,7 @@
 // @vitest-environment jsdom
 
 /**
- * What a session started stops when the session ends (the account driver's end, and the Products page starting
- * afresh), through the real app: an answer that comes after the end is followed by nothing; a window, a message or an
+ * What the account driver and the pages do with work a session left behind, through the real app: an answer that comes after the end is followed by nothing; a window, a message or an
  * import preview left open on the Products page closes; and the same person signing in again gets a working page.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

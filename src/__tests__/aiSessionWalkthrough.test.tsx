@@ -485,7 +485,7 @@ describe('W7b the consent version moved from 1 to 2 (v0.63.1)', () => {
   });
 });
 
-describe('W7c turning Read Mode off does not get through at a resume', () => {
+describe('W7c turning Read Mode off is refused at a resume', () => {
   const read = () => (JSON.parse(localStorage.getItem(AI_CONSENT_KEY) ?? 'null') as { read: boolean } | null)?.read;
   it('Read Mode stays off: the next press on Connect AI starts without it and uploads nothing', async () => {
     seedProducts(['A', 'Alpha']);
@@ -500,7 +500,7 @@ describe('W7c turning Read Mode off does not get through at a resume', () => {
     const again = renderTab('/product/A/structure');
     await screen.findByTestId('page-tab1');
     await settle(2);
-    server.failUpdate = 'unavailable';
+    server.failUpdate = 'failed-precondition';
     fireEvent.click(withinButton(again.container, 'Connect AI'));
     await settle(4);
     expect(panelEl()).toBeNull();
