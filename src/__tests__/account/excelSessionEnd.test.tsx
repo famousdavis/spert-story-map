@@ -37,8 +37,8 @@ import DataSection from '../../components/settings/DataSection';
 import { endSession, sessionGeneration } from '../../account/sessionEnd';
 import { createLocalStorageDriver } from '../../lib/storageDriver';
 import type { Product } from '../../types';
-import { TOS_KEY, chipName, emitAuth, loadPage, pressSignOut, productBody, seedAdopted, seedBrowserProduct, settle } from './harness';
-import { ANA, BEN, downloads, freshScene, openSettingsTab, press, setUp, slowConnectAiEnd, wait } from './sessionScene';
+import { TOS_KEY, chipName, emitAuth, loadPage, pressSignOut, productBody, seedAdopted, seedBrowserProduct, settle, signInInteractive } from './harness';
+import { ANA, BEN, downloads, escape, freshScene, openSettingsTab, press, setUp, slowConnectAiEnd, wait } from './sessionScene';
 
 vi.setConfig({ testTimeout: 15_000 }); // each test loads the whole app
 let isReady: () => void;
@@ -69,6 +69,19 @@ it('control: in a session that lasts, the file downloads', async () => {
   await openSettingsTab(h);
   await pressExport();
   expect(downloads).toEqual([]);
+  await fileIsReady();
+  expect(downloads).toEqual([expect.stringMatching(/^Ana_product_storymap_.*\.xlsx$/)]);
+});
+
+it('control: in the next session on the same page, the file downloads', async () => {
+  await setUp(h);
+  await arrives(null);
+  await settle(h);
+  await signInInteractive(h, ANA);
+  await escape();
+  await settle(h, 1);
+  await openSettingsTab(h);
+  await pressExport();
   await fileIsReady();
   expect(downloads).toEqual([expect.stringMatching(/^Ana_product_storymap_.*\.xlsx$/)]);
 });
