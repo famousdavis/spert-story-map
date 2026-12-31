@@ -109,7 +109,14 @@ function canLeaveOf(p: Product, isCloud: boolean, uid: string | undefined): bool
  */
 const usedFirstLists = new WeakSet<object>();
 
-export default function ProductList() {
+interface ProductListProps {
+  /** Told whether one of this page's windows is open. */
+  onWindowOpen?: (open: boolean) => void;
+  /** At this page's start, put focus on New Product if nothing has it (`ProductsPage`). */
+  focusNewProduct?: boolean;
+}
+
+export default function ProductList({ onWindowOpen, focusNewProduct = false }: ProductListProps = {}) {
   const { driver, mode, storageReady } = useStorage();
   const [products, setProducts] = useState<EnrichedProduct[]>([]);
   // "Loading products..." is for the first load on a driver only. Every later refresh (an action,
@@ -428,6 +435,14 @@ export default function ProductList() {
     const product = await driver.loadProduct(id);
     if (product) await exportProduct(product, driver, driver.getWorkspaceId());
   };
+
+  // `ProductsPage` starts this page afresh when an account session ends; a window open then takes focus with it, and so
+  // do an import preview and a tile's colors.
+  const windowOpen = !!(dialog || deleteTarget || leave.target || shareTarget || archive.colorOpenFor) || importPhase.tag === 'preview';
+  useEffect(() => {
+    if (focusNewProduct && document.activeElement === document.body) newProjectRef.current?.focus();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, at this page's start
+  useEffect(() => { onWindowOpen?.(windowOpen); }, [onWindowOpen, windowOpen]);
 
   const openNew = (e: React.MouseEvent<HTMLButtonElement>) => {
     newOpenerRef.current = e.currentTarget;

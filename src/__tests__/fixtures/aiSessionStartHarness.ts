@@ -14,6 +14,7 @@ import { server, installFakeLocks } from './aiSessionFake';
 import { calls } from './aiSessionStartRecorder';
 import { useAiConnectivity } from '../../hooks/useAiConnectivity';
 import { AI_CONSENT_KEY } from '../../lib/aiConstants';
+import { sessionGeneration } from '../../account/sessionEnd';
 import type { Product, ProductUpdater } from '../../types';
 
 // Record and cursor keys are spelled out on purpose, as in aiSessionBinding.
@@ -25,18 +26,22 @@ export const mk = (id: string, name: string) => ({
   sprints: [], themes: [], releaseCardOrder: {}, sizingCardOrder: {}, _changeLog: [],
 }) as unknown as Product;
 
-function useTab(store: Record<string, Product>, initial: string) {
+function useTab(store: Record<string, Product>, initial: string, opened?: number) {
+  const [session, showSession] = useState(() => opened ?? sessionGeneration());
   const [product, setProduct] = useState<Product | null>(store[initial] ?? null);
   const updateProduct = useCallback((u: ProductUpdater) => {
     setProduct(prev => (prev ? (typeof u === 'function' ? u(prev) : u) : prev));
   }, []);
   return {
-    ai: useAiConnectivity(product, updateProduct),
+    ai: useAiConnectivity(product, updateProduct, session),
+    /** The page shows another account session's number, as it does when one settles. */
+    showSession,
     open: (id: string | null) => setProduct(id ? store[id] ?? null : null),
   };
 }
 export type Tab = { result: { current: ReturnType<typeof useTab> }; unmount: () => void };
-export const openTab = (store: Record<string, Product>, id: string): Tab => renderHook(() => useTab(store, id));
+/** A page opened on product `id`, in the current account session unless `opened` names another. */
+export const openTab = (store: Record<string, Product>, id: string, opened?: number): Tab => renderHook(() => useTab(store, id, opened));
 export const flush = async () => { await act(async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); }); };
 export async function start(t: Tab, read: boolean) {
   let ok = false;

@@ -35,6 +35,9 @@ import {
   retryPendingAiTeardown,
   getPendingAiTeardownSessionId,
   clearPendingAiTeardown,
+  endSessionInBackground,
+  getPendingSessionEnds,
+  parkSessionEnd,
 } from '../lib/aiSessionTeardown';
 import {
   AI_SESSION_ID_KEY, AI_CONSENT_KEY, AI_LAST_SEQ_PREFIX, AI_TEARDOWN_PENDING_KEY,
@@ -161,22 +164,70 @@ describe('endAiSessionForSignOut', () => {
     expect(getPendingAiTeardownSessionId()).toBe(SID);
   });
 
-  it('does not hang when the snapshot delete never resolves; parks the marker within the timeout', async () => {
-    // Regression (review 2): navigator.onLine can be true while Firestore is
-    // unreachable (captive portal / dropped VPN / proxy). A deleteDoc write then
-    // never resolves. The whole server teardown is bounded, so sign-out still
-    // completes and the failure is parked for retry.
+  it("calls the server at once, without waiting for the snapshot's delete", async () => {
+    // navigator.onLine can be true while Firestore is unreachable (captive portal / dropped VPN / proxy). A deleteDoc
+    // write then never resolves. The callable needs neither: it deletes the snapshot itself.
     seedSession();
+    for (const answer of [new Promise<void>(() => { /* never */ }), Promise.reject(new Error('denied'))]) {
+      answer.catch(() => {});
+      seedSession();
+      callableMock.mockClear();
+      deleteDocMock.mockReturnValue(answer);
+      const result = await endAiSessionForSignOut();
+      expect(result).toEqual({ attempted: true, serverOk: true });
+      expect(deleteDocMock).toHaveBeenCalledWith({ path: `anonymous_sessions/${SID}/snapshot/current` });
+      expect(callableMock).toHaveBeenCalledTimes(1);
+      expect(getPendingAiTeardownSessionId()).toBeNull();
+    }
+  });
+
+  it("a snapshot's delete that throws at once does not keep the server from being called", async () => {
+    seedSession();
+    deleteDocMock.mockImplementation(() => { throw new Error('The client has already been terminated.'); });
+    expect(await endAiSessionForSignOut()).toEqual({ attempted: true, serverOk: true });
+    expect(callableMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("a server call that fails: false at once, whatever the snapshot's delete does, and the marker is set", async () => {
+    seedSession();
+    deleteDocMock.mockReturnValue(new Promise<void>(() => { /* never */ }));
+    callableMock.mockRejectedValue(new Error('unavailable'));
     vi.useFakeTimers();
-    deleteDocMock.mockReturnValue(new Promise<void>(() => { /* never resolves */ }));
-
-    const p = endAiSessionForSignOut();
-    await vi.advanceTimersByTimeAsync(10_000);
-    const result = await p;
-    vi.useRealTimers();
-
+    let result: unknown = null;
+    void endAiSessionForSignOut().then(r => { result = r; });
+    await vi.advanceTimersByTimeAsync(0);
     expect(result).toEqual({ attempted: true, serverOk: false });
     expect(getPendingAiTeardownSessionId()).toBe(SID);
+  });
+
+  it('a server call that never answers: waited for up to 10 seconds, then the marker is set', async () => {
+    seedSession();
+    callableMock.mockReturnValue(new Promise(() => { /* never */ }));
+    vi.useFakeTimers();
+    let result: unknown = null;
+    void endAiSessionForSignOut().then(r => { result = r; });
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(result).toBeNull();
+    expect(getPendingAiTeardownSessionId()).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(result).toEqual({ attempted: true, serverOk: false });
+    expect(getPendingAiTeardownSessionId()).toBe(SID);
+  });
+});
+
+describe("the other ways a session is ended do not wait for the snapshot's delete either", () => {
+  beforeEach(() => { deleteDocMock.mockReturnValue(new Promise<void>(() => { /* never */ })); });
+  it('in the background (a sign-in, another product, a refused or replaced session)', async () => {
+    expect(await endSessionInBackground(SID)).toBe(true);
+    expect(getPendingSessionEnds()).toEqual([]);
+  });
+  it('the retry of the marker, and of the silent list', async () => {
+    localStorage.setItem(AI_TEARDOWN_PENDING_KEY, SID);
+    parkSessionEnd('another-session');
+    expect(await retryPendingAiTeardown()).toBe(true);
+    expect(getPendingAiTeardownSessionId()).toBeNull();
+    expect(getPendingSessionEnds()).toEqual([]);
+    expect(callableMock).toHaveBeenCalledTimes(2);
   });
 });
 

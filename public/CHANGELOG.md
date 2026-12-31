@@ -1,5 +1,13 @@
 # Changelog
 
+## Version 0.63.3 (2026-12-30)
+
+### Changed
+
+- **Signing out no longer waits for the old connection to your account to finish closing.** If some of your changes haven't reached your account yet, Story Map still asks you what to do first.
+- **When you sign out or are signed out, the Products page starts afresh.** A window, a message or an import preview that was open there closes.
+- Signing out no longer waits for the separate delete of the Read Mode copy. When the Connect AI session ends, that copy is deleted with it.
+
 ## Version 0.63.2 (2026-12-27)
 
 **Nothing you do in the app changes.** This release updates dependencies: React, the chart library, the router, and tools used to build and test the app.

@@ -40,6 +40,7 @@ import { createFirestoreDriver } from '../../lib/firestoreDriver';
 import { readTosAcceptance, writeTosAcceptanceOrThrow } from '../../lib/tosHelpers';
 import { endAiSessionForSignOut } from '../../lib/aiSessionTeardown';
 import { writeSessionRecord } from '../../lib/aiSessionRecords';
+import { sessionGeneration } from '../../account/sessionEnd';
 import { flush, reset } from '../../account/writeRegistry';
 // Loaded with the file, BEFORE any replace: a module that kept the instance it saw at load would use a terminated one.
 import { useAiConnectivity } from '../../hooks/useAiConnectivity';
@@ -65,15 +66,14 @@ beforeEach(() => {
 });
 
 describe('replaceFirestoreInstance', () => {
-  it('swaps to a new instance before the old one is terminated, and the old one then refuses', async () => {
+  it('ends the old instance and swaps to a new one in the same step', () => {
     const old = getDb() as unknown as Instance;
     expect(old.terminated).toBe(false);
     const firstId = old.id;
-    const replacing = replaceFirestoreInstance();
-    // Synchronous swap: the new instance is current before anything is awaited.
+    replaceFirestoreInstance();
+    // The new instance is current at once: nothing is waited for.
     expect(getDb()).not.toBe(old);
     expect((getDb() as unknown as Instance).id).toBe(firstId + 1);
-    await replacing;
     expect(old.terminated).toBe(true);
     expect(h.instances.filter(i => i.id >= firstId).map(i => i.terminated)).toEqual([true, false]);
   });
@@ -89,7 +89,7 @@ describe('replaceFirestoreInstance', () => {
     writeSessionRecord('p1', { sessionId: 's1', productName: 'Mine', startedAt: 1 });
 
     const before = getDb() as unknown as Instance;
-    await replaceFirestoreInstance();
+    replaceFirestoreInstance();
     const current = getDb() as unknown as Instance;
     expect(before.terminated).toBe(true);
     h.uses.length = 0;
@@ -116,7 +116,7 @@ describe('replaceFirestoreInstance', () => {
 
   it('control: a module holding the old instance fails here (the fake refuses it as the SDK does)', async () => {
     const held = getDb();
-    await replaceFirestoreInstance();
+    replaceFirestoreInstance();
     const { doc } = await import('firebase/firestore');
     expect(() => doc(held as never, 'spertstorymap_projects', 'x')).toThrow('already been terminated');
   });
@@ -126,12 +126,12 @@ describe("Connect AI's browser writes after a replace (R4)", () => {
   it('a session created, its permission changed, its snapshot deleted and its teardown, all on the new instance', async () => {
     h.fs.reset();
     h.fs.setAuth(A);
-    await replaceFirestoreInstance(); // a sign-out happened earlier in this page
+    replaceFirestoreInstance(); // a sign-out happened earlier in this page
     const current = getDb() as unknown as Instance;
     h.uses.length = 0;
     h.callables.length = 0;
     const p = product('p-ai');
-    const { result, unmount } = renderHook(() => useAiConnectivity(p, () => {}));
+    const { result, unmount } = renderHook(() => useAiConnectivity(p, () => {}, sessionGeneration()));
     let ok = false;
     await act(async () => { ok = await result.current.startSession(true); });
     expect(ok).toBe(true);

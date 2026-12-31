@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useAuth } from '../lib/AuthProvider';
 import { useStorage } from '../lib/StorageProvider';
 import { runPerAccountPhase, type PerAccountResult } from '../account/perAccount';
+import { sessionGeneration } from '../account/sessionEnd';
 import { retryPendingMoves } from '../account/upload';
 import { addDismissed } from '../account/records';
 import { inviteTokenAtSettle } from '../account/inviteToken';
@@ -39,7 +40,7 @@ function probablyTheirs(result: PerAccountResult): boolean {
 }
 
 export function AccountProvider({ children }: { children: ReactNode }) {
-  const { user, interactiveSignIns, settledByRestoreWithHint } = useAuth();
+  const { user, session, interactiveSignIns, settledByRestoreWithHint } = useAuth();
   const { driver, mode } = useStorage();
   const uid = mode === 'cloud' && user ? user.uid : null;
   const accountDriver = uid ? driver : null;
@@ -69,10 +70,14 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   /**
    * The per-account phase, P1's retry, and the offer, once per settle (the account driver). True when the retry moved
    * something into the account: the list read before it lacks that product, so the caller reads it again.
+   *
+   * ⚠️ The phase can wait long for the account's lock. If `forSession` has ended by then, the retry is left for the
+   * person's next sign-in: started now it would count as the next session's (`upload.ts`, `context`).
    */
-  const settlePhase = useCallback(async (d: StorageDriver, forUid: string): Promise<boolean> => {
+  const settlePhase = useCallback(async (d: StorageDriver, forUid: string, forSession: number): Promise<boolean> => {
     phaseDoneForRef.current = d;
     const first = await runPhase(forUid, inviteTokenAtSettle());
+    if (sessionGeneration() !== forSession) return false;
     const retried = await retryPendingMoves(forUid);
     const result = retried.length > 0 ? { ...(await runPhase(forUid, inviteTokenAtSettle())), openOffer: first.openOffer } : first;
     if (latest.current.uid !== forUid) return false;
@@ -104,7 +109,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         console.info(`[spert-account] first account load in ${Math.round(nowMs() - t0)} ms (${products.length} items)`);
       }
       // A resumed move (D21) created a product after that read: read the list again, from the server (K7).
-      if (phaseDoneForRef.current !== d && (await settlePhase(d, forUid))) products = await d.loadProductIndex();
+      if (phaseDoneForRef.current !== d && (await settlePhase(d, forUid, session))) products = await d.loadProductIndex();
       // The phase waits on the account lock and the retry, so a driver no longer in use can get here after the next
       // person's list: it must not take the one load slot (Rev-ACCT-SMPR2-C -02).
       if (latest.current.accountDriver !== d) return;
@@ -119,7 +124,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     } finally {
       inFlightRef.current = null;
     }
-  }, [accountDriver, uid, settlePhase]);
+  }, [accountDriver, uid, session, settlePhase]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the account's list is loaded data, set when it arrives

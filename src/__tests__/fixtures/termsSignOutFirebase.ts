@@ -122,7 +122,7 @@ export const firebaseModule = {
   getDb: (() => { const d = { fake: 'db' }; return () => d; })(),
   functionsInstance: null,
   isFirebaseAvailable: true,
-  replaceFirestoreInstance: async () => {},
+  replaceFirestoreInstance: () => {},
 };
 
 const refuse = () => Promise.reject(new Error('n/a'));

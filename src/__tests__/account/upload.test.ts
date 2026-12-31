@@ -23,10 +23,12 @@ vi.mock('firebase/firestore', async () => {
 
 import { accountContent, closeResult, moveItems, retryPendingMoves, type MoveResult } from '../../account/upload';
 import { readItem } from '../../account/browserItems';
+import { accountLockName } from '../../account/lock';
 import { getRecord, holdUnsent, listUnsent, putRecord, readMovedLine } from '../../account/records';
 import { STORYMAP_PROJECT_FIELDS } from '../../account/projectFields';
 import { STORYMAP_PROJECT_FIELDS as RULES_TRANSCRIPTION } from '../fakes/storyMapRules';
-import { uploadKey } from '../../account/keys';
+import { lockFallbackKey, uploadKey } from '../../account/keys';
+import { endSession, sessionGeneration } from '../../account/sessionEnd';
 import { loadProduct } from '../../lib/storage';
 import { runLegacyMigration } from '../../lib/migrateLegacyKeys';
 import { REASON_FAILED, REASON_UNREACHABLE } from '../../lib/spert-account';
@@ -226,6 +228,62 @@ describe('K3: two moves of the same item at once', () => {
     const [a, b] = await Promise.all([moveItems(U, [{ src: 'local', id: A1 }], opts), moveItems(U, [{ src: 'local', id: A1 }], opts)]);
     expect([moved(a[0])?.accountId, moved(b[0])?.accountId]).toEqual(['acc-1', 'acc-1']);
     expect(h.fs.writeLog.filter(w => w.path.startsWith('spertstorymap_projects/'))).toHaveLength(1);
+  });
+});
+
+describe('a move belongs to the account session it is given', () => {
+  const both = [{ src: 'local', id: A1 }, { src: 'local', id: A3 }] as const;
+  const pending = { accountId: 'acc-earlier', at: 1, fp: 'x', state: 'pending', name: 'Earlier' } as const;
+
+  it('that session has ended: no lock is asked for, nothing is sent, no record is written or dropped, and each item is answered', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('navigator', { ...navigator, locks: { request: async (name: string, cb: () => unknown) => { asked.push(name); return cb(); } } });
+    seed('F1');
+    putRecord(U, 'local', A3, pending);
+    const session = sessionGeneration();
+    endSession();
+    const results = await moveItems(U, both, { ...opts, session });
+    expect(results.map(r => [r.id, r.status, r.status === 'failed' && r.reason])).toEqual([
+      [A1, 'failed', REASON_UNREACHABLE], [A3, 'failed', REASON_UNREACHABLE],
+    ]);
+    expect(results.map(r => r.name)).toEqual([readItem(U, 'local', A1)?.name, readItem(U, 'local', A3)?.name]);
+    expect(asked).toEqual([]);
+    expect(h.fs.writeLog).toEqual([]);
+    expect(getRecord(U, 'local', A1)).toBeNull();
+    expect(getRecord(U, 'local', A3)).toEqual(pending);
+  });
+
+  it('it ends during the first of two products: both are answered, and no lock is asked for the second', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('navigator', { ...navigator, locks: { request: async (name: string, cb: () => unknown) => { asked.push(name); return cb(); } } });
+    seed('F1');
+    h.fs.hang(true); // the first one's read has no answer
+    const answer = moveItems(U, both, { ...opts, session: sessionGeneration() });
+    expect(getRecord(U, 'local', A1)?.state).toBe('pending'); // it is under way
+    endSession();
+    expect((await answer).map(r => [r.id, r.status === 'failed' && r.reason])).toEqual([[A1, REASON_UNREACHABLE], [A3, REASON_UNREACHABLE]]);
+    expect(asked).toEqual([accountLockName(U)]);
+    expect(getRecord(U, 'local', A3)).toBeNull();
+    h.fs.hang(false);
+  });
+
+  it('it ends while the move waits for the lock: nothing is started', async () => {
+    seed('F1');
+    localStorage.setItem(lockFallbackKey(U), JSON.stringify({ ts: Date.now() })); // another tab holds it
+    const answer = moveItems(U, [{ src: 'local', id: A1 }], { ...opts, session: sessionGeneration() });
+    endSession();
+    localStorage.removeItem(lockFallbackKey(U));
+    expect((await answer)[0]).toMatchObject({ status: 'failed', reason: REASON_UNREACHABLE });
+    expect(h.fs.writeLog).toEqual([]);
+    expect(getRecord(U, 'local', A1)).toBeNull();
+  });
+
+  it('control: the current session given, the product is moved under the lock', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('navigator', { ...navigator, locks: { request: async (name: string, cb: () => unknown) => { asked.push(name); return cb(); } } });
+    seed('F1');
+    expect(moved((await moveItems(U, [{ src: 'local', id: A1 }], { ...opts, session: sessionGeneration() }))[0])?.accountId).toBe('acc-1');
+    expect(asked).toEqual([accountLockName(U)]);
   });
 });
 

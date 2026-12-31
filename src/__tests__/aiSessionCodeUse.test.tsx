@@ -23,7 +23,7 @@ const product = (id: string) => ({ id, name: `Product ${id}`, themes: [], releas
 const update = () => {};
 function useTab() {
   const [p, open] = useState(() => product('A'));
-  return { ai: useAiConnectivity(p, update), open: (id: string) => open(product(id)) };
+  return { ai: useAiConnectivity(p, update, 0), open: (id: string) => open(product(id)) };
 }
 const openTab = () => renderHook(() => useTab());
 type Tab = ReturnType<typeof openTab>;

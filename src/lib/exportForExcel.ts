@@ -2,6 +2,7 @@
 // Licensed under the GNU General Public License v3.0.
 // See LICENSE file in the project root for full license text.
 
+import { sessionGeneration } from '../account/sessionEnd';
 import type { Product, RibItem, SizeMapping } from '../types';
 import type { Workbook, Cell, FillPattern, CellValue } from 'exceljs';
 import { forEachRib } from './ribHelpers';
@@ -272,13 +273,20 @@ export async function buildExcelWorkbook(product: Product, ExcelJS: any): Promis
   return workbook;
 }
 
-export async function downloadExcelExport(product: Product): Promise<void> {
+/**
+ * Downloads `product` as an Excel file. `session` is the account session of the page the export was asked for on: when
+ * it has ended before the file is ready, there is no file. Null for a product of this browser, which belongs to none:
+ * its file always comes. ⚠️ Never `sessionGeneration()` read here at the start: from
+ * a session's end until its page goes, that is already the next session's.
+ */
+export async function downloadExcelExport(product: Product, session: number | null): Promise<void> {
   // Dynamic import keeps ExcelJS (~1 MB) out of the initial bundle
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dynamic import interop: module shape varies by default/namespace
   const mod = await import('exceljs') as any;
   const ExcelJS = mod.default ?? mod;
   const workbook = await buildExcelWorkbook(product, ExcelJS);
   const buffer = await workbook.xlsx.writeBuffer();
+  if (session !== null && sessionGeneration() !== session) return;
   const blob = new Blob([new Uint8Array(buffer as ArrayBuffer)], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });

@@ -56,6 +56,13 @@ export function endRefusedSession(productId: string, sessionId: string): void {
   void endSessionInBackground(sessionId);
 }
 
+/** End a session whose create was answered after the account session ended: never recorded, noted for a later try. */
+export function endUnrecordedSession(sessionId: string): void {
+  parkSessionEnd(sessionId);
+  clearLastSeq(sessionId);
+  void endSessionInBackground(sessionId);
+}
+
 /** Another recorded session, as `listRecordedSessions` gives it. */
 export type OtherCandidate = KnownSession;
 

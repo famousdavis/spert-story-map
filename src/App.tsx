@@ -5,7 +5,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import ErrorBoundary from './components/ui/ErrorBoundary';
 import AppShell from './components/layout/AppShell';
-import ProductList from './pages/ProductList';
+import ProductsPage from './pages/ProductsPage';
 import ProductLayout from './components/layout/ProductLayout';
 import StructureView from './pages/StructureView';
 import ReleasePlanningView from './pages/ReleasePlanningView';
@@ -25,7 +25,7 @@ export default function App() {
     <ErrorBoundary>
     <Routes>
       <Route element={<AppShell />}>
-        <Route path="/" element={<ProductList />} />
+        <Route path="/" element={<ProductsPage />} />
         <Route path="/about" element={<AboutView />} />
         <Route path="/changelog" element={<ChangelogView />} />
         <Route path="/product/:productId" element={<ProductLayout />}>

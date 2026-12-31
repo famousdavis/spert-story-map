@@ -103,7 +103,9 @@ export default function UploadDialog() {
 }
 
 function OpenUploadDialog() {
-  const { user } = useAuth();
+  const { user, session } = useAuth();
+  // Kept from the window's opening: a move belongs to the account session of the page it was opened on.
+  const [account] = useState(session);
   const { upload, closeUpload, phase: perAccount, refreshCandidates, bumpList } = useAccount();
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [phase, setPhase] = useState<Phase>('choose');
@@ -145,7 +147,7 @@ function OpenUploadDialog() {
   const move = async () => {
     setPhase('moving');
     const chosen = candidates.filter(c => ticked.has(c.key)).map(c => ({ src: c.src, id: c.id }));
-    setResults(await moveItems(user.uid, chosen));
+    setResults(await moveItems(user.uid, chosen, { session: account }));
     setPhase('result');
   };
 

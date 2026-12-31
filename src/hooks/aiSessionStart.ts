@@ -16,7 +16,8 @@ import { clearLastSeq, canResumeSession, isSessionDocLive, type SessionDocView }
 import {
   removeSessionRecord, stampSessionRecord, isSameStamp, type AiSessionRecord, type SessionStamp,
 } from '../lib/aiSessionRecords';
-import { endRefusedSession, readSessionDoc, type OtherCandidate } from './aiSessionSwitch';
+import { sessionGeneration } from '../account/sessionEnd';
+import { endRefusedSession, endUnrecordedSession, readSessionDoc, type OtherCandidate } from './aiSessionSwitch';
 
 /** What startSession goes on with. `prevConsentRead` non-null: resume `sessionId`. */
 export interface StartPlan {
@@ -60,10 +61,10 @@ export function classifyOwnRecord(
 /**
  * S2: the resume write and what follows it. Returns the plan to go on with (a new
  * id and `prevConsentRead: null` when the doc is gone: create instead), or null to
- * stop (a failed Read → off downgrade, consent reverted).
+ * stop (a failed Read → off downgrade, the choice kept; or the account session numbered `account` has ended).
  */
 export async function resumeSessionDoc(
-  database: Firestore, plan: StartPlan, openId: string, consentRead: boolean, exp: Date,
+  database: Firestore, plan: StartPlan, openId: string, consentRead: boolean, exp: Date, account: number,
 ): Promise<StartPlan | null> {
   const { sessionId, prevConsentRead } = plan;
   try {
@@ -75,16 +76,19 @@ export async function resumeSessionDoc(
       deleteDoc(doc(database, SESSIONS_COL, sessionId, 'snapshot', 'current')).catch(() => {});
     }
   } catch (err: unknown) {
+    // The account session has ended: nothing is stored or made. ⚠️ Not when only the open product has changed: what the
+    // refusal says about this session still holds, and its copy still has to go.
+    if (sessionGeneration() !== account) return null;
     const code = (err as { code?: string })?.code;
     if (code === 'not-found' || code === 'permission-denied') {
       clearLastSeq(sessionId);
       removeSessionRecord(openId, sessionId);
       return { ...plan, sessionId: crypto.randomUUID(), prevConsentRead: null, createdAt: null, tokenHash: null };
     } else if (prevConsentRead && !consentRead) {
-      // Privilege downgrade (Read → off) failed transiently. Revert
-      // localStorage to the server's actual state (still consentRead:true).
+      // Turning Read off was refused for another reason. ⚠️ The stored choice stays off, whatever
+      // the server still holds: the next start takes it from here, and tries to turn Read off again.
       localStorage.setItem(AI_CONSENT_KEY, JSON.stringify({
-        version: AI_CONSENT_VERSION, date: new Date().toISOString(), write: true, read: true,
+        version: AI_CONSENT_VERSION, date: new Date().toISOString(), write: true, read: false,
       }));
       deleteDoc(doc(database, SESSIONS_COL, sessionId, 'snapshot', 'current')).catch(() => {});
       console.error('[AI] Consent downgrade write failed; aborting resume:', err);
@@ -114,6 +118,19 @@ export async function createSessionDoc(
     return false;
   }
   return true;
+}
+
+/**
+ * S4 in the account session numbered `account`: true when the doc is made and that session is still the current one.
+ * A doc whose create is answered after it ended is ended too, and never recorded.
+ */
+export async function createInSession(
+  database: Firestore, sessionId: string, openId: string, consentRead: boolean, exp: Date, account: number,
+): Promise<boolean> {
+  if (!(await createSessionDoc(database, sessionId, openId, consentRead, exp))) return false;
+  if (sessionGeneration() === account) return true;
+  endUnrecordedSession(sessionId);
+  return false;
 }
 
 /**

@@ -37,7 +37,7 @@ vi.mock('../lib/firebase', () => ({
 }));
 const storage = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 vi.mock('../lib/StorageProvider', () => ({ useStorage: () => storage.value }));
-vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: true }) }));
+vi.mock('../lib/AuthProvider', () => ({ useAuth: () => ({ user: null, status: 'signedOut', firebaseAvailable: true, session: 0 }) }));
 
 import { render, screen, cleanup, act, fireEvent, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
@@ -482,6 +482,37 @@ describe('W7b the consent version moved from 1 to 2 (v0.63.1)', () => {
     await pressWithConsent(2);
     await panelOpens();
     expect(consentDialog()).toBeNull();
+  });
+});
+
+describe('W7c turning Read Mode off is refused at a resume', () => {
+  const read = () => (JSON.parse(localStorage.getItem(AI_CONSENT_KEY) ?? 'null') as { read: boolean } | null)?.read;
+  it('Read Mode stays off: the next press on Connect AI starts without it and uploads nothing', async () => {
+    seedProducts(['A', 'Alpha']);
+    const first = renderTab('/product/A/structure');
+    await screen.findByTestId('page-tab1');
+    await connectFirstTime(first.container);
+    const s = record('A')?.sessionId as string;
+    Object.assign(server.sessions.get(s) ?? {}, { consentRead: true }); // this session has Read Mode on
+    cleanup();
+    expect(read()).toBe(false); // the choice since, made in another product
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const again = renderTab('/product/A/structure');
+    await screen.findByTestId('page-tab1');
+    await settle(2);
+    server.failUpdate = 'failed-precondition';
+    fireEvent.click(withinButton(again.container, 'Connect AI'));
+    await settle(4);
+    expect(panelEl()).toBeNull();
+    expect(read()).toBe(false);
+    server.failUpdate = null;
+    await pressConnect(again.container);
+    expect(panelText()).toContain('Permissions: Write');
+    expect(panelText()).toContain('Turn on Read');
+    expect(server.sessions.get(s)?.consentRead).toBe(false);
+    await act(async () => { await new Promise(r => setTimeout(r, 2_200)); }); // past the upload's delay
+    expect(server.snapshotWrites).toEqual([]);
+    vi.restoreAllMocks();
   });
 });
 

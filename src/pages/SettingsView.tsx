@@ -10,6 +10,7 @@ import {
 } from '../lib/settingsMutations';
 import BufferedText from '../components/ui/BufferedText';
 import { useProductMutations } from '../hooks/useProductMutations';
+import { useAuth } from '../lib/AuthProvider';
 import { useStorage } from '../lib/StorageProvider';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { Section, Field } from '../components/ui/Section';
@@ -23,6 +24,7 @@ export default function SettingsView() {
   const { product, updateProduct } = useOutletContext<OutletContextValue>();
   const { addRelease, addSprint } = useProductMutations(updateProduct);
   const { driver } = useStorage();
+  const { session } = useAuth();
   const [deleteTarget, setDeleteTarget] = useState<
     { type: 'release' | 'sprint'; id: string; message: string } | null
   >(null);
@@ -248,7 +250,7 @@ export default function SettingsView() {
 
       <SharingSection productId={product.id} productName={product.name} />
 
-      {driver && <DataSection product={product} driver={driver} updateProduct={updateProduct} />}
+      {driver && <DataSection product={product} driver={driver} updateProduct={updateProduct} session={session} />}
 
       {/* Delete confirm (a release holding allocations or records, a sprint holding records) */}
       <ConfirmDialog

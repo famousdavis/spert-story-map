@@ -3,6 +3,7 @@
 // See LICENSE file in the project root for full license text.
 
 import { doc, deleteDoc } from 'firebase/firestore';
+import type { Firestore } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { getDb, functionsInstance } from './firebase';
 import { SESSIONS_COL } from './firestoreCollections';
@@ -159,17 +160,23 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   });
 }
 
+/** Ask for the Read-mode snapshot's delete. Never throws, and nothing waits for it. */
+async function askSnapshotDelete(database: Firestore, sessionId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(database, SESSIONS_COL, sessionId, 'snapshot', 'current'));
+  } catch { /* non-fatal: the Cloud Function removes the snapshot as well */ }
+}
+
 /**
- * The authoritative server-side revocation. Deletes the Read-mode snapshot and
- * calls the `teardownAiSession` Cloud Function (which deletes the ops, the
- * snapshot and the session doc). Returns true only when the Cloud Function
- * succeeded — after that every MCP tool rejects the session id with
- * `session_not_found`.
+ * The authoritative server-side revocation. Asks for the Read-mode snapshot's
+ * delete and, without waiting for that, calls the `teardownAiSession` Cloud
+ * Function (which deletes the ops, the snapshot and the session doc). Returns
+ * true only when the Cloud Function succeeded — after that every MCP tool
+ * rejects the session id with `session_not_found`.
  */
 async function runServerTeardown(sessionId: string): Promise<boolean> {
-  // Captured into a local so the non-null narrowing survives into the async
-  // closure below. Read once, here, at the moment of use (v0.62.0: the instance
-  // is replaced at a sign-out, which runs after this teardown).
+  // Read once, here, at the moment of use (v0.62.0: the instance is replaced at a
+  // sign-out, which runs after this teardown).
   const database = getDb();
   const fns = functionsInstance;
   if (!database || !fns) return false;
@@ -177,19 +184,12 @@ async function runServerTeardown(sessionId: string): Promise<boolean> {
   // that cannot succeed. The marker is set by the caller so it is retried.
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
   try {
-    // Bound the WHOLE server teardown, not just the callable. A Firestore write
-    // does not resolve while the backend is unreachable, and navigator.onLine
-    // can be true when it still is (captive portal, dropped VPN, corporate
-    // proxy). Left unbounded, the snapshot delete would hang sign-out forever.
-    await withTimeout((async () => {
-      // Best-effort early snapshot delete; the Cloud Function deletes it too,
-      // so a failure here is swallowed — but it stays inside the timeout.
-      try {
-        await deleteDoc(doc(database, SESSIONS_COL, sessionId, 'snapshot', 'current'));
-      } catch { /* non-fatal — the Cloud Function removes the snapshot as well */ }
-      // The authoritative revocation.
-      await httpsCallable(fns, 'teardownAiSession')({ sessionId });
-    })(), TEARDOWN_TIMEOUT_MS);
+    // ⚠️ Never wait for the snapshot's delete. A Firestore write does not resolve
+    // while the backend is unreachable, and navigator.onLine can be true when it
+    // still is (captive portal, dropped VPN, corporate proxy).
+    void askSnapshotDelete(database, sessionId);
+    // The authoritative revocation, bounded so that it cannot hang a sign-out.
+    await withTimeout(httpsCallable(fns, 'teardownAiSession')({ sessionId }), TEARDOWN_TIMEOUT_MS);
     return true;
   } catch (err) {
     console.error(

@@ -28,13 +28,13 @@ import {
 setUpEachTest();
 
 describe('the failure paths', () => {
-  it('a failed Read → off resume reverts consent to Read, deletes the snapshot, logs, and stops', async () => {
+  it('a failed Read → off resume keeps Read off as the stored choice, deletes the snapshot, logs, and stops', async () => {
     const store = { A: mk('A', 'Alpha') };
     const s = await sessionLeftInA(store, true);
-    server.failUpdate = 'unavailable';
+    server.failUpdate = 'failed-precondition';
     const t = openTab(store, 'A');
     expect(await start(t, false)).toBe(false);
-    expect(consent()).toMatchObject({ version: 2, write: true, read: true });
+    expect(consent()).toMatchObject({ version: 2, write: true, read: false });
     expect(snapshotDeletes(s)).toBe(1);
     expect(errorMessages()).toEqual(['[AI] Consent downgrade write failed; aborting resume:']);
     expect(t.result.current.ai.sessionState.sessionActive).toBe(false);
@@ -45,7 +45,7 @@ describe('the failure paths', () => {
   it('a resume write that fails for another reason is logged, and the same session goes live', async () => {
     const store = { A: mk('A', 'Alpha') };
     const s = await sessionLeftInA(store, false);
-    server.failUpdate = 'unavailable';
+    server.failUpdate = 'failed-precondition';
     const t = openTab(store, 'A');
     expect(await start(t, false)).toBe(true);
     expect(t.result.current.ai.sessionState).toMatchObject({ sessionActive: true, sessionId: s });
@@ -53,11 +53,10 @@ describe('the failure paths', () => {
     expect(errorMessages()).not.toContain('[AI] Consent downgrade write failed; aborting resume:');
   });
 
-  // Review -03: only a failed Read → off downgrade reverts the stored consent.
-  it('a resume write that fails for another reason keeps the requested consent (no revert to Read)', async () => {
+  it('a resume write that fails for another reason keeps the requested consent', async () => {
     const store = { A: mk('A', 'Alpha') };
     await sessionLeftInA(store, false);
-    server.failUpdate = 'unavailable';
+    server.failUpdate = 'failed-precondition';
     const t = openTab(store, 'A');
     expect(await start(t, false)).toBe(true);
     expect(consent()).toMatchObject({ version: 2, write: true, read: false });
@@ -119,12 +118,14 @@ describe('the failure paths', () => {
   it('after a start stopped by a failed Read → off downgrade, the next start runs and resumes the same session', async () => {
     const store = { A: mk('A', 'Alpha') };
     const s = await sessionLeftInA(store, true);
-    server.failUpdate = 'unavailable';
+    server.failUpdate = 'failed-precondition';
     const t = openTab(store, 'A');
     expect(await start(t, false)).toBe(false);
     server.failUpdate = null;
-    expect(await start(t, false)).toBe(true);
+    expect(await start(t, consent()?.read ?? true)).toBe(true);
     expect(sid(t)).toBe(s);
+    expect(server.sessions.get(s)?.consentRead).toBe(false);
+    expect(t.result.current.ai.sessionState.consentRead).toBe(false);
   });
 });
 
@@ -158,6 +159,40 @@ describe('the open product changes during an await', () => {
     expect(ok).toBe(false);
     expect(of('getDocFromServer').map(c => c.segs[1])).toEqual(['sA']);
     expect(sessionCreates()).toHaveLength(0);
+  });
+});
+
+describe('the open product changes while Read Mode is being turned off at a resume', () => {
+  /** A's session has Read Mode on; Connect AI pressed in A without it, and B opened before the write is answered. */
+  async function turnedOffBehind(code: string | null) {
+    const store = { A: mk('A', 'Alpha'), B: mk('B', 'Bravo') };
+    const s = await sessionLeftInA(store, true);
+    server.failUpdate = code;
+    const t = openTab(store, 'A');
+    const ok = await startBehind(t, false, g => { server.updateGate = g; }, async () => {
+      await act(async () => { t.result.current.open('B'); });
+    });
+    expect(ok).toBe(false);
+    expect(sessionCreates()).toHaveLength(0);
+    expect(consent()).toMatchObject({ write: true, read: false });
+    return s;
+  }
+
+  it("the write is refused: the copy's delete is still asked for", async () => {
+    const s = await turnedOffBehind('failed-precondition');
+    expect(snapshotDeletes(s)).toBe(1);
+    expect(record('A')?.sessionId).toBe(s);
+  });
+
+  it('the session is gone: its record is forgotten', async () => {
+    const s = await turnedOffBehind('not-found');
+    expect(record('A')).toBeNull();
+    expect(localStorage.getItem(SEQ + s)).toBeNull();
+  });
+
+  it("control, the write is made: the copy's delete is asked for", async () => {
+    const s = await turnedOffBehind(null);
+    expect(snapshotDeletes(s)).toBe(1);
   });
 });
 

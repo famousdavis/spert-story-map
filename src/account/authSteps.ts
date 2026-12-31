@@ -17,6 +17,7 @@ import {
   readTosAcceptance, writeTosAcceptance, writeTosAcceptanceOrThrow,
 } from '../lib/tosHelpers';
 import { browserStoreIds } from './session';
+import { sessionGeneration } from './sessionEnd';
 import { goHomeAndWait, onProductPage } from './navigation';
 
 /**
@@ -34,7 +35,7 @@ const providerOf = (u: User): string => u.providerData?.[0]?.providerId || 'unkn
  * current version for this uid; otherwise reads `users/{uid}`: current → cached; unreadable → let through with no
  * notice (checked again next load); missing or outdated → 'not-current' (the caller signs out, §8.2). It never awaits
  * a write. Boot's `tosPending '*'` is consumed here at the first settle: with a current stored acceptance the record
- * is written once, unawaited; it is never a pass.
+ * is written once, unawaited; it is never a pass. An acceptance read after the session ended is not cached.
  */
 export async function termsCheck(u: User, interactive: boolean): Promise<TermsPass | 'not-current'> {
   if (isTosPendingVerifyOnce()) {
@@ -43,17 +44,20 @@ export async function termsCheck(u: User, interactive: boolean): Promise<TermsPa
   }
   if (interactive || isTosAcceptedLocally()) return 'local';
   if (isPendingCurrentFor(u.uid)) return 'pending';
+  const session = sessionGeneration();
   const read = await readTosAcceptance(u.uid);
-  if (read === 'current') cacheTosAcceptance();
+  if (read === 'current' && sessionGeneration() === session) cacheTosAcceptance();
   if (read === 'not-current') return 'not-current';
   return 'read';
 }
 
 /**
  * The acceptance record after settling, unawaited (§4, §6.3). Success clears this uid's `tosPending`; a failure keeps
- * it (retried after the next settle) and calls `onFailed` (`spert/setup-failed`). The person stays signed in.
+ * it (retried after the next settle) and calls `onFailed` (`spert/setup-failed`), unless the session has ended since:
+ * the message belongs to the session that wrote it. The person stays signed in.
  */
 export function writeAcceptanceRecord(u: User, onFailed: () => void): void {
+  const session = sessionGeneration();
   writeTosAcceptanceOrThrow(u.uid, providerOf(u)).then(
     () => {
       if (isPendingCurrentFor(u.uid)) clearTosPending();
@@ -62,7 +66,7 @@ export function writeAcceptanceRecord(u: User, onFailed: () => void): void {
       // The rules let a person write their own record, so a refusal here is a code fault.
       if (isPermissionDenied(e)) console.error('[spert-account] the acceptance record was refused (permission-denied)');
       console.error('[spert-account] the acceptance record was not written:', e instanceof Error ? e.message : 'unknown');
-      onFailed();
+      if (sessionGeneration() === session) onFailed();
     },
   );
 }
