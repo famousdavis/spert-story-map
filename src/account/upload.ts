@@ -60,7 +60,7 @@ export interface MoveOptions {
 
 interface Ctx {
   uid: string; now: () => number; mintId: () => string;
-  /** The session the move began in: its generation and its end (review -02). */
+  /** The session the move belongs to: its number and, while it is the current one, its end. */
   gen: number; end: Promise<void>;
 }
 type Base = { src: UploadSource; id: string; key: string; name: string };

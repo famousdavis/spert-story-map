@@ -253,6 +253,20 @@ describe('a move belongs to the account session it is given', () => {
     expect(getRecord(U, 'local', A3)).toEqual(pending);
   });
 
+  it('it ends during the first of two products: both are answered, and no lock is asked for the second', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('navigator', { ...navigator, locks: { request: async (name: string, cb: () => unknown) => { asked.push(name); return cb(); } } });
+    seed('F1');
+    h.fs.hang(true); // the first one's read has no answer
+    const answer = moveItems(U, both, { ...opts, session: sessionGeneration() });
+    expect(getRecord(U, 'local', A1)?.state).toBe('pending'); // it is under way
+    endSession();
+    expect((await answer).map(r => [r.id, r.status === 'failed' && r.reason])).toEqual([[A1, REASON_UNREACHABLE], [A3, REASON_UNREACHABLE]]);
+    expect(asked).toEqual([accountLockName(U)]);
+    expect(getRecord(U, 'local', A3)).toBeNull();
+    h.fs.hang(false);
+  });
+
   it('it ends while the move waits for the lock: nothing is started', async () => {
     seed('F1');
     localStorage.setItem(lockFallbackKey(U), JSON.stringify({ ts: Date.now() })); // another tab holds it

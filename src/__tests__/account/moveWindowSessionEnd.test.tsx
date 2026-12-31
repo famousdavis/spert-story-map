@@ -136,7 +136,7 @@ async function anaSignsInAgain(): Promise<void> {
 const NOTHING = { sent: [], locks: [] };
 
 for (const [then, next] of [['no sign-in following', null], ['a sign-in following', BEN]] as const) {
-  it(`pressed while the Connect AI session is being ended, ${then}: nothing is started, and the next sign-in moves it once`, async () => {
+  it(`pressed while the Connect AI session is being ended, ${then}: nothing is started, and Move after the next sign-in moves it once`, async () => {
     await windowOpen();
     const finish = await sessionEnds(next);
     expect(await tickAndMove()).toEqual(NOTHING);
