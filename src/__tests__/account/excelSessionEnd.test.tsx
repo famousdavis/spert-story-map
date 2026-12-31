@@ -97,8 +97,8 @@ it('pressed before a sign-out by choice: no file', async () => {
   expect(downloads).toEqual([]);
 });
 
-for (const [who, next] of [['Ben', BEN], ['nobody', null]] as const) {
-  it(`pressed before the end (${who} signed in): no file`, async () => {
+for (const [then, next] of [['a sign-in following', BEN], ['no sign-in following', null]] as const) {
+  it(`pressed before the end, ${then}: no file`, async () => {
     await setUp(h);
     await openSettingsTab(h);
     await pressExport();
@@ -109,7 +109,7 @@ for (const [who, next] of [['Ben', BEN], ['nobody', null]] as const) {
     expect(downloads).toEqual([]);
   });
 
-  it(`pressed while the Connect AI session is being ended (${who} signed in): no file`, async () => {
+  it(`pressed while the Connect AI session is being ended, ${then}: no file`, async () => {
     await setUp(h);
     await openSettingsTab(h);
     const finish = slowConnectAiEnd(h);

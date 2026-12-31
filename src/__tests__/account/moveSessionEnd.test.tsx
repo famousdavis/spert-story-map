@@ -61,8 +61,8 @@ const lockIsFree = async () => {
   await settle(h);
 };
 
-for (const [who, next] of [['nobody', null], ['Ben', BEN]] as const) {
-  it(`the session ends during the wait (${who} signed in): nothing is sent and the record stays`, async () => {
+for (const [then, next] of [['no sign-in following', null], ['a sign-in following', BEN]] as const) {
+  it(`the session ends during the wait, ${then}: nothing is sent and the record stays`, async () => {
     await waiting();
     await act(async () => { emitAuth(h, next); });
     await wait(100);

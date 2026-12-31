@@ -74,8 +74,9 @@ export interface UseAiConnectivityResult {
 
 // ── Hook ────────────────────────────────────────────────────────────────────
 /**
- * `session`: the account session the page is in (`useAuth().session`). Connect AI works for the one the page opened in
- * and stops when it ends: no upload, no heartbeat, no start and no Read Mode change after that.
+ * `session`: the account session the page is in (`useAuth().session`). Connect AI is started for the one the page
+ * opened in. Once that has ended the page uploads no copy, sends no heartbeat, and makes no start and no Read Mode
+ * change. Its listeners stay until the page goes.
  */
 export function useAiConnectivity(
   product: Product | null,

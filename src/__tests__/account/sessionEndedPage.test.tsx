@@ -128,8 +128,8 @@ describe('an action whose answer comes after the session ended is followed by no
     free();
   });
 
-  for (const [who, next] of [['Ben', BEN], ['nobody', null]] as const) {
-    it(`an import that replaces, its read answered while the Connect AI session is being ended (${who} signed in)`, async () => {
+  for (const [then, next] of [['a sign-in following', BEN], ['no sign-in following', null]] as const) {
+    it(`an import that replaces, its read answered while the Connect AI session is being ended, ${then}`, async () => {
       await setUp(h);
       const finish = slowConnectAiEnd(h);
       await chooseFile(importFile([['two', 'Cy two', { description: 'from the file' }]]));
