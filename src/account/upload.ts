@@ -39,7 +39,7 @@ import { SESSION_ENDED, currentSessionEnd, sessionGeneration, untilSessionEnds }
  *
  * Every network wait inside the lock races the session's end (`sessionEnd.ts`, review -02): when the session ends
  * first, the item fails `REASON_UNREACHABLE` with its record left `pending` for the retry, and the lock is released.
- * A move whose session has already ended when its turn at the lock comes starts nothing.
+ * A move whose session has already ended starts nothing: before it asks for the lock, and again when its turn comes.
  */
 
 export type MoveResult =
@@ -51,6 +51,11 @@ export interface MoveOptions {
   now?: () => number;
   /** A new account id (G2: `crypto.randomUUID()`). */
   mintId?: () => string;
+  /**
+   * The account session the move belongs to; the current one unless given. ⚠️ A window gives the one it was opened in:
+   * from a session's end until its page goes, the current one is already the next.
+   */
+  session?: number;
 }
 
 interface Ctx {
@@ -146,12 +151,18 @@ async function writeSettings(ctx: Ctx, item: BrowserItem, accountId: string): Pr
   }
 }
 
+/** What an answer says of the item: its own name, or the one its record kept. */
+const baseOf = (uid: string, src: UploadSource, id: string, item: BrowserItem | null): Base =>
+  ({ src, id, key: candidateKey(src, id), name: item?.name ?? getRecord(uid, src, id)?.name ?? '' });
+
+const isOver = (ctx: Ctx): boolean => sessionGeneration() !== ctx.gen;
+
 async function moveOne(ctx: Ctx, src: UploadSource, id: string): Promise<MoveResult> {
   const item = readItem(ctx.uid, src, id);
-  const b: Base = { src, id, key: candidateKey(src, id), name: item?.name ?? getRecord(ctx.uid, src, id)?.name ?? '' };
+  const b = baseOf(ctx.uid, src, id, item);
   if (!item) return failed(b, REASON_UNREADABLE);
   // Its session ended while it waited for the lock: start nothing (no record written, nothing sent).
-  if (sessionGeneration() !== ctx.gen) return failed(b, REASON_UNREACHABLE);
+  if (isOver(ctx)) return failed(b, REASON_UNREACHABLE);
   const claimed = claimRecord(ctx, b, item);
   if ('result' in claimed) return claimed.result;
   const { rec } = claimed;
@@ -163,20 +174,28 @@ async function moveOne(ctx: Ctx, src: UploadSource, id: string): Promise<MoveRes
   return { status: 'moved', ...b, accountId: rec.accountId, prefsRefused: settings.prefsRefused };
 }
 
+/** `end` is `gen`'s own when `gen` is the current session. When it is not, that session is over and nothing waits on it. */
 function context(uid: string, opts: MoveOptions): Ctx {
   return {
     uid, now: opts.now ?? Date.now, mintId: opts.mintId ?? (() => crypto.randomUUID()),
-    gen: sessionGeneration(), end: currentSessionEnd(),
+    gen: opts.session ?? sessionGeneration(), end: currentSessionEnd(),
   };
 }
 
-/** Moves the ticked items, in the order given (the page's tile order), one at a time, each under the lock. */
+/**
+ * Moves the ticked items, in the order given (the page's tile order), one at a time, each under the lock. Once the
+ * session has ended, the items not yet begun are answered without asking for the lock.
+ */
 export async function moveItems(
   uid: string, items: readonly { src: UploadSource; id: string }[], opts: MoveOptions = {},
 ): Promise<MoveResult[]> {
   const ctx = context(uid, opts);
   const results: MoveResult[] = [];
-  for (const { src, id } of items) results.push(await withAccountLock(uid, () => moveOne(ctx, src, id)));
+  for (const { src, id } of items) {
+    results.push(isOver(ctx)
+      ? failed(baseOf(uid, src, id, readItem(uid, src, id)), REASON_UNREACHABLE)
+      : await withAccountLock(uid, () => moveOne(ctx, src, id)));
+  }
   return results;
 }
 
